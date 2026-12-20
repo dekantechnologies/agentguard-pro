@@ -1,49 +1,80 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v1.0 — 100% Offline Claude Code / Cursor / Cline / MCP FinOps & Secret Firewall
-==============================================================================================
-Pure Python 3.10+ standard-library implementation (zero third-party dependencies, zero cloud upload):
-  1. Audits JSON / JSONL coding-agent session logs for 4 major token-bill leaks:
-       (a) Uncached repeated system/repo-map prefixes (>= 2,048 tokens with 0 cache_read tokens)
-       (b) MCP / tool schema_error & timeout retry loops
-       (c) Frontier model over-provisioning on simple file-routing / grep / formatting turns
-       (d) Uncompacted context-window bloat (> 50,000 prompt tokens without /compact)
-  2. Pre-Tool Secret & Destructive-Command Firewall (blocks leaked API keys & dangerous shell ops)
-  3. Auto-generates drop-in `CLAUDE.md` / `.cursorrules` optimization patch + Executive HTML FinOps Report.
+AgentGuard Pro v1.1 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
+=========================================================================================
+100% Pure Python 3.10+ stdlib (zero external dependencies, zero cloud upload).
+Natively parses REAL nested log files produced on macOS, Windows, and Linux by:
+  - Claude Code CLI (`~/.claude/projects/**/*.jsonl`)
+  - Cline & Roo Code (`api_conversation_history.json` / `ui_messages.json`)
+  - OpenAI Codex CLI (`~/.codex/sessions/**/*.jsonl`)
+  - Normalized JSON / JSONL trace arrays
 """
 from __future__ import annotations
 import argparse
+import glob
+import hashlib
 import html
 import json
+import os
 import re
 import time
 from typing import Any
 
+# Official 2026 per-1M-token USD pricing table by model substring
+MODEL_PRICING_USD_PER_1M: list[tuple[str, tuple[float, float]]] = [
+    ("opus", (15.0, 75.0)),
+    ("sonnet", (3.0, 15.0)),
+    ("haiku", (0.80, 4.0)),
+    ("o3", (10.0, 40.0)),
+    ("gpt-5", (5.0, 20.0)),
+    ("gpt-4.1", (2.0, 8.0)),
+    ("gpt-4o-mini", (0.15, 0.60)),
+    ("gpt-4o", (2.50, 10.0)),
+    ("deepseek", (0.27, 1.10)),
+]
+
 SECRET_PATTERNS = [
     ("Anthropic API Key", re.compile(r"sk-ant-[A-Za-z0-9_\-]{16,}")),
-    ("OpenAI / API Secret Key", re.compile(r"sk-(?:proj-|live-)?[A-Za-z0-9_\-]{18,}")),
-    ("GitHub Personal Token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
+    ("OpenAI / Project Secret Key", re.compile(r"sk-(?:proj-|live-)?[A-Za-z0-9_\-]{18,}")),
+    ("GitHub Personal/App Token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
     ("AWS Access Key ID", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Stripe Live Secret/Restricted Key", re.compile(r"(?:sk|rk)_live_[A-Za-z0-9]{16,}")),
+    ("Slack Bot/User Token", re.compile(r"xox[baprs]-[A-Za-z0-9\-]{16,}")),
     ("Private Key PEM Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
 ]
 
-DANGEROUS_CMD_PATTERNS = [
-    ("Recursive Root/Home Delete", re.compile(r"rm\s+-[a-zA-Z]*r[a-zA-Z]*f\s+(?:/|~|\$HOME|\*)", re.I)),
+EXFIL_AND_DANGER_PATTERNS = [
+    ("Credential File Exfiltration (.env / SSH / AWS)", re.compile(
+        r"(?:cat|type|Get-Content|more|less|head|tail|curl\s+.*@)\s+['\"]?(?:[^'\"\s]*[/\\])?(?:\.env(?:\.local|\.prod(?:uction)?)?|id_rsa|id_ed25519|\.aws[/\\]credentials)\b",
+        re.I
+    )),
+    ("Recursive Unix Root/Home Delete", re.compile(r"rm\s+-[a-zA-Z]*r[a-zA-Z]*f\s+(?:/|~|\$HOME|\*)", re.I)),
+    ("Recursive PowerShell Force Delete", re.compile(r"Remove-Item\b.*-Recurse.*-Force|Remove-Item\b.*-Force.*-Recurse", re.I)),
     ("Destructive SQL Drop/Truncate", re.compile(r"\b(?:DROP\s+(?:TABLE|DATABASE)|TRUNCATE\s+TABLE)\b", re.I)),
-    ("Force Push Protected Branch", re.compile(r"git\s+push\s+.*--force.*\b(?:main|master|prod)\b", re.I)),
+    ("Force Push Protected Branch", re.compile(r"git\s+push\b(?=.*(?:--force\b|-f\b))(?=.*\b(?:main|master|prod)\b)", re.I)),
 ]
+
+SIMPLE_TOOLS = {"ls", "glob", "list_dir", "list_files", "grep", "search_files", "read", "read_file", "view"}
+
+
+def infer_model_prices(model_name: str, default_in: float = 3.0, default_out: float = 15.0) -> tuple[float, float]:
+    m = (model_name or "").lower()
+    for key, prices in MODEL_PRICING_USD_PER_1M:
+        if key in m:
+            return prices
+    return (default_in, default_out)
 
 
 def inspect_tool_payload(payload_text: str) -> dict[str, Any]:
-    """Scans a tool call or prompt string for leaked credentials or destructive commands."""
+    """Scans a tool call or prompt string for leaked credentials, .env exfiltration, or destructive commands."""
     findings = []
+    text = payload_text or ""
     for label, pat in SECRET_PATTERNS:
-        if pat.search(payload_text or ""):
+        if pat.search(text):
             findings.append({"category": "SECRET_LEAK", "rule": label, "action": "BLOCK"})
-    for label, pat in DANGEROUS_CMD_PATTERNS:
-        if pat.search(payload_text or ""):
-            findings.append({"category": "DESTRUCTIVE_CMD", "rule": label, "action": "BLOCK"})
+    for label, pat in EXFIL_AND_DANGER_PATTERNS:
+        if pat.search(text):
+            findings.append({"category": "DANGEROUS_OR_EXFIL_OP", "rule": label, "action": "BLOCK"})
     return {
         "safe": len(findings) == 0,
         "decision": "ALLOW" if len(findings) == 0 else "BLOCK",
@@ -51,9 +82,182 @@ def inspect_tool_payload(payload_text: str) -> dict[str, Any]:
     }
 
 
+def normalize_raw_records(raw_items: list[dict[str, Any]], source_hint: str = "session") -> list[dict[str, Any]]:
+    """
+    Normalizes real-world nested logs from Claude Code (`~/.claude/projects/*.jsonl`),
+    Cline/Roo (`ui_messages.json` / `api_conversation_history.json`), OpenAI Codex CLI,
+    or flat JSON objects into a unified turn schema.
+    """
+    normalized: list[dict[str, Any]] = []
+    pending_error_ids: set[str] = set()
+
+    # First pass: collect tool_use_ids whose tool_result returned `is_error: true` in Claude Code / Anthropic logs
+    for rec in raw_items:
+        msg = rec.get("message") if isinstance(rec.get("message"), dict) else rec
+        content = msg.get("content")
+        if isinstance(content, list):
+            for blk in content:
+                if isinstance(blk, dict) and blk.get("type") == "tool_result":
+                    is_err = bool(blk.get("is_error"))
+                    err_txt = str(blk.get("content", ""))
+                    if is_err or "error" in err_txt.lower()[:120] or "timeout" in err_txt.lower()[:120]:
+                        tid = str(blk.get("tool_use_id", "") or "")
+                        if tid:
+                            pending_error_ids.add(tid)
+
+    last_tool_sig = ""
+    consecutive_same_tool = 0
+
+    for idx, rec in enumerate(raw_items):
+        # Case 1: Already flat normalized record
+        if "prompt_tokens" in rec and "message" not in rec:
+            normalized.append(rec)
+            continue
+
+        # Case 2: Cline `ui_messages.json` (`say == "api_req_started"`, `text` is JSON string with `tokensIn`, `cacheReads`, etc.)
+        if rec.get("say") == "api_req_started" and isinstance(rec.get("text"), str):
+            try:
+                meta = json.loads(rec["text"])
+                tok_in = int(meta.get("tokensIn", 0) or 0)
+                cache_w = int(meta.get("cacheWrites", 0) or 0)
+                cache_r = int(meta.get("cacheReads", 0) or 0)
+                tok_out = int(meta.get("tokensOut", 0) or 0)
+                total_prompt = tok_in + cache_w + cache_r
+                normalized.append({
+                    "session_id": source_hint,
+                    "turn": idx,
+                    "model": str(meta.get("model", "claude-sonnet")),
+                    "system_prefix_hash": f"cline_pfx_{source_hint}",
+                    "prompt_tokens": total_prompt,
+                    "cache_creation_tokens": cache_w,
+                    "cached_tokens": cache_r,
+                    "completion_tokens": tok_out,
+                    "input_price_per_1m_usd": 3.0,
+                    "output_price_per_1m_usd": 15.0,
+                    "task_complexity": "normal",
+                    "tool_status": "ok",
+                    "tool_args_preview": str(meta.get("request", ""))[:500],
+                })
+                continue
+            except Exception:
+                pass
+
+        # Case 3: Authentic Claude Code (`~/.claude/projects/**/*.jsonl`) or OpenAI/Codex nested usage event
+        msg = rec.get("message") if isinstance(rec.get("message"), dict) else rec
+        usage = msg.get("usage") or rec.get("usage")
+        if not isinstance(usage, dict):
+            continue
+
+        model = str(msg.get("model") or rec.get("model") or "claude-sonnet")
+        in_p, out_p = infer_model_prices(model)
+
+        # Anthropic nested usage: total prompt = input_tokens + cache_creation_input_tokens + cache_read_input_tokens
+        raw_in = int(usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0)
+        cache_create = int(usage.get("cache_creation_input_tokens", 0) or 0)
+        cache_read = int(usage.get("cache_read_input_tokens", 0) or 0)
+        if isinstance(usage.get("prompt_tokens_details"), dict):
+            cache_read = max(cache_read, int(usage["prompt_tokens_details"].get("cached_tokens", 0) or 0))
+
+        # In Anthropic API, `input_tokens` excludes cache_creation & cache_read; in OpenAI, `prompt_tokens` includes cached_tokens
+        if "cache_creation_input_tokens" in usage or "cache_read_input_tokens" in usage:
+            total_prompt = raw_in + cache_create + cache_read
+        else:
+            total_prompt = raw_in
+
+        out_tok = int(usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0)
+        if total_prompt == 0 and out_tok == 0:
+            continue
+
+        # Inspect tool_use blocks inside `message.content`
+        content = msg.get("content")
+        tool_names: list[str] = []
+        preview_parts: list[str] = []
+        had_tool_error = False
+        if isinstance(content, list):
+            for blk in content:
+                if isinstance(blk, dict) and blk.get("type") == "tool_use":
+                    tname = str(blk.get("name", "") or "")
+                    tool_names.append(tname.lower())
+                    tinput = json.dumps(blk.get("input", {}), ensure_ascii=False)
+                    preview_parts.append(f"{tname}:{tinput[:300]}")
+                    if str(blk.get("id", "")) in pending_error_ids:
+                        had_tool_error = True
+
+        sig = "|".join(preview_parts)
+        if sig and sig == last_tool_sig:
+            consecutive_same_tool += 1
+            had_tool_error = True
+        else:
+            consecutive_same_tool = 0
+            if sig:
+                last_tool_sig = sig
+
+        is_simple = bool(tool_names) and all(any(st in tn for st in SIMPLE_TOOLS) for tn in tool_names) and out_tok < 350
+        sess_id = str(rec.get("sessionId") or rec.get("session_id") or source_hint)
+
+        normalized.append({
+            "session_id": sess_id,
+            "turn": idx,
+            "model": model,
+            "system_prefix_hash": f"pfx_{sess_id}",
+            "prompt_tokens": total_prompt,
+            "cache_creation_tokens": cache_create,
+            "cached_tokens": cache_read,
+            "completion_tokens": out_tok,
+            "input_price_per_1m_usd": in_p,
+            "output_price_per_1m_usd": out_p,
+            "task_complexity": "simple_routing" if is_simple else "normal",
+            "tool_status": "error_retry" if had_tool_error else "ok",
+            "tool_args_preview": " ".join(preview_parts)[:600],
+        })
+
+    return normalized
+
+
+def discover_local_agent_logs(max_files: int = 40) -> list[str]:
+    """Auto-discovers local Claude Code, Cline, Roo Code, and Codex CLI session files."""
+    home = os.path.expanduser("~")
+    appdata = os.environ.get("APPDATA", "")
+    patterns = [
+        os.path.join(home, ".claude", "projects", "**", "*.jsonl"),
+        os.path.join(home, ".codex", "sessions", "**", "*.jsonl"),
+    ]
+    if appdata:
+        patterns += [
+            os.path.join(appdata, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks", "*", "ui_messages.json"),
+            os.path.join(appdata, "Cursor", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks", "*", "ui_messages.json"),
+            os.path.join(appdata, "Code", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks", "*", "ui_messages.json"),
+        ]
+    found: list[str] = []
+    for pat in patterns:
+        found.extend(glob.glob(pat, recursive=True))
+    found.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
+    return found[:max_files]
+
+
+def load_records_from_path(path: str) -> list[dict[str, Any]]:
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        raw = fh.read().strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        items = json.loads(raw)
+    else:
+        items = []
+        for ln in raw.splitlines():
+            ln = ln.strip()
+            if ln.startswith("{"):
+                try:
+                    items.append(json.loads(ln))
+                except Exception:
+                    continue
+    return normalize_raw_records(items, source_hint=os.path.basename(path))
+
+
 def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float = 1.0) -> dict[str, Any]:
-    """Audits coding-agent turns and quantifies exact USD recoverable monthly waste."""
+    """Audits coding-agent turns (auto-normalizing raw nested logs if needed) and quantifies USD waste."""
     t0 = time.perf_counter()
+    norm_traces = normalize_raw_records(traces)
     total_usd = 0.0
     cache_waste_usd = 0.0
     loop_waste_usd = 0.0
@@ -67,21 +271,30 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     security_blocks = 0
     seen_prefixes: set[str] = set()
 
-    for tr in traces:
-        p_tok = int(tr.get("prompt_tokens", tr.get("input_tokens", 0)) or 0)
-        c_tok = int(tr.get("cached_tokens", tr.get("cache_read_input_tokens", 0)) or 0)
-        o_tok = int(tr.get("completion_tokens", tr.get("output_tokens", 0)) or 0)
+    for tr in norm_traces:
+        p_tok = int(tr.get("prompt_tokens", 0) or 0)
+        c_create = int(tr.get("cache_creation_tokens", 0) or 0)
+        c_tok = int(tr.get("cached_tokens", 0) or 0)
+        o_tok = int(tr.get("completion_tokens", 0) or 0)
         in_price = float(tr.get("input_price_per_1m_usd", 3.0) or 3.0)
         out_price = float(tr.get("output_price_per_1m_usd", 15.0) or 15.0)
 
-        uncached_p = max(0, p_tok - c_tok)
-        turn_usd = (uncached_p * in_price + c_tok * (in_price * 0.10) + o_tok * out_price) / 1_000_000.0
+        uncached_p = max(0, p_tok - c_tok - c_create)
+        # Anthropic cache_creation costs 1.25x input price; cache_read costs 0.10x input price
+        turn_usd = (
+            uncached_p * in_price
+            + c_create * (in_price * 1.25)
+            + c_tok * (in_price * 0.10)
+            + o_tok * out_price
+        ) / 1_000_000.0
         total_usd += turn_usd
 
         pfx = str(tr.get("system_prefix_hash", "") or "")
         if pfx and pfx in seen_prefixes and c_tok == 0 and p_tok >= 2048:
             cache_miss_turns += 1
-            cache_waste_usd += (p_tok * 0.80 * in_price * 0.90) / 1_000_000.0
+            # Re-writing cache_creation (1.25x) or uncached (1.0x) instead of cache_read (0.10x) wastes ~0.90x-1.15x
+            mult_loss = 1.15 if c_create >= 2048 else 0.90
+            cache_waste_usd += (p_tok * 0.80 * in_price * mult_loss) / 1_000_000.0
         if pfx:
             seen_prefixes.add(pfx)
 
@@ -111,7 +324,8 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     return {
-        "turns_analyzed": len(traces),
+        "engine_version": "1.1.0",
+        "turns_analyzed": len(norm_traces),
         "audit_latency_ms": elapsed_ms,
         "monthly_projected_spend_usd": m_spend,
         "monthly_recoverable_savings_usd": m_save,
@@ -134,33 +348,31 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
 
 
 def generate_optimization_patch(report: dict[str, Any]) -> str:
-    """Generates a ready-to-drop CLAUDE.md / .cursorrules cost & safety policy patch."""
     b = report["breakdown_monthly_usd"]
-    return f"""# AgentGuard Pro — Auto-Generated Cost & Safety Governance Policy
+    return f"""# AgentGuard Pro v1.1 — Auto-Generated Cost & Safety Governance Policy
 # Estimated Monthly Savings: ${report['monthly_recoverable_savings_usd']:,.2f}/mo ({report['recoverable_waste_pct']}% reduction)
 
-## 1. Prompt Cache Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
-- Keep static repository architecture maps and tool schemas at the top of system context; never inject timestamps or volatile git status above static instructions.
+## 1. Prompt Cache Breakpoint Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
+- Keep static repository architecture maps and MCP tool schemas at the top of `CLAUDE.md`; never inject volatile timestamps or dynamic `git status` above static context (prevents repeated 1.25x `cache_creation_input_tokens` re-billing).
 
-## 2. Subagent & Fast-Model Routing (Recovers ~${b['frontier_model_overprovisioning_usd']:,.2f}/mo)
-- Route file-tree discovery, grep summaries, boilerplate formatting, and JSON extraction to fast/haiku-tier models; reserve frontier reasoning models strictly for multi-file architectural edits.
+## 2. Subagent & Fast-Model Tiering (Recovers ~${b['frontier_model_overprovisioning_usd']:,.2f}/mo)
+- Route `ls / glob / grep / read_file` exploration and JSON formatting turns to Haiku / Flash subagents; reserve Opus / Sonnet strictly for multi-file synthesis.
 
-## 3. MCP Retry Circuit Breaker (Recovers ~${b['mcp_tool_retry_loops_usd']:,.2f}/mo)
-- Maximum 1 retry on MCP `schema_error` or timeout. Read the tool JSON schema before invoking unfamiliar parameters.
+## 3. Active PreToolUse Loop Circuit Breaker (Recovers ~${b['mcp_tool_retry_loops_usd']:,.2f}/mo)
+- Enable `claude_pretool_hook.py` in `~/.claude/settings.json` to hard-block >=3 identical failing tool retries and `.env` / SSH credential exfiltration with exit code 2.
 
-## 4. Context Window Compaction Gate
-- Trigger `/compact` automatically whenever session prompt tokens exceed 45,000 tokens.
+## 4. Context Compaction Gate (Recovers ~${b['uncompacted_context_bloat_usd']:,.2f}/mo)
+- Run `/compact` whenever prompt context exceeds 45,000 tokens.
 """
 
 
 def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineering Team") -> str:
-    """Renders a clean, printable executive HTML FinOps & Security Audit Report."""
     b = report["breakdown_monthly_usd"]
     c = report["event_counts"]
     patch_txt = html.escape(generate_optimization_patch(report))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>AgentGuard Pro FinOps Audit — {html.escape(org_name)}</title>
+<title>AgentGuard Pro v1.1 FinOps Audit — {html.escape(org_name)}</title>
 <style>
   body{{font-family:'Segoe UI',Inter,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;color:#0F172A;line-height:1.55}}
   .hdr{{border:1px solid #CBD5E1;padding:20px 24px;border-radius:6px;background:#F8FAFC}}
@@ -170,37 +382,45 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
   pre{{background:#0F172A;color:#F8FAFC;padding:14px;border-radius:6px;overflow-x:auto;font-size:12.5px}}
 </style></head><body>
 <div class="hdr">
-  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v1.0 · 100% Offline FinOps &amp; Secret Audit</div>
+  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v1.1 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
   <h1 style="margin:6px 0">AI Coding Agent Spend &amp; Security Audit — {html.escape(org_name)}</h1>
   <div>Analyzed <strong>{report['turns_analyzed']}</strong> turns in <strong>{report['audit_latency_ms']} ms</strong></div>
 </div>
 <div class="kpis">
   <div class="kpi"><div>Projected Monthly Spend</div><div class="val">${report['monthly_projected_spend_usd']:,.2f}</div></div>
   <div class="kpi"><div>Recoverable Monthly Waste</div><div class="val" style="color:#15803D">${report['monthly_recoverable_savings_usd']:,.2f} ({report['recoverable_waste_pct']}%)</div></div>
-  <div class="kpi"><div>Security Leaks Blocked</div><div class="val" style="color:#C8442B">{c['security_violations_blocked']}</div></div>
+  <div class="kpi"><div>Security/Exfil Leaks Blocked</div><div class="val" style="color:#C8442B">{c['security_violations_blocked']}</div></div>
 </div>
 <h3>Monthly Waste Breakdown</h3>
 <ul>
-  <li>Uncached System Prefix Tax: <strong>${b['uncached_prefix_tax_usd']:,.2f}/mo</strong> ({c['cache_miss_turns']} turns)</li>
-  <li>MCP Tool Schema/Timeout Loops: <strong>${b['mcp_tool_retry_loops_usd']:,.2f}/mo</strong> ({c['tool_retry_loop_turns']} turns)</li>
+  <li>Uncached System Prefix &amp; Cache-Creation Tax: <strong>${b['uncached_prefix_tax_usd']:,.2f}/mo</strong> ({c['cache_miss_turns']} turns)</li>
+  <li>MCP / Tool Retry Loops: <strong>${b['mcp_tool_retry_loops_usd']:,.2f}/mo</strong> ({c['tool_retry_loop_turns']} turns)</li>
   <li>Frontier Model Over-Provisioning: <strong>${b['frontier_model_overprovisioning_usd']:,.2f}/mo</strong> ({c['overprovisioned_turns']} turns)</li>
   <li>Uncompacted Context Bloat (&gt;50k tok): <strong>${b['uncompacted_context_bloat_usd']:,.2f}/mo</strong> ({c['context_bloat_turns']} turns)</li>
 </ul>
-<h3>Drop-In <code>CLAUDE.md</code> / <code>.cursorrules</code> Patch</h3>
+<h3>Drop-In <code>CLAUDE.md</code> / <code>.cursorrules</code> Governance Patch</h3>
 <pre>{patch_txt}</pre>
 </body></html>"""
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="AgentGuard Pro v1.0 CLI")
-    ap.add_argument("--input", help="Path to JSON or JSONL agent trace log")
+    ap = argparse.ArgumentParser(description="AgentGuard Pro v1.1 — Multi-IDE Offline FinOps & Secret Firewall")
+    ap.add_argument("--input", help="Path to Claude Code .jsonl, Cline ui_messages.json, or trace file")
+    ap.add_argument("--auto", action="store_true", help="Auto-discover local Claude Code, Cline, Roo & Codex logs")
     ap.add_argument("--html-out", help="Optional path to write HTML FinOps report")
     args = ap.parse_args()
-    if args.input:
-        raw = open(args.input, encoding="utf-8").read().strip()
-        rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines() if line.strip()]
+    rows: list[dict[str, Any]] = []
+    if args.auto:
+        files = discover_local_agent_logs()
+        for fp in files:
+            rows.extend(load_records_from_path(fp))
+    elif args.input:
+        rows = load_records_from_path(args.input)
+    if rows:
         rep = audit_agent_sessions(rows)
         if args.html_out:
             with open(args.html_out, "w", encoding="utf-8") as wf:
                 wf.write(export_html_finops_report(rep))
         print(json.dumps(rep, indent=2))
+    else:
+        print(json.dumps({"status": "no_traces_found", "hint": "Pass --input <file.jsonl> or run --auto after a Claude Code / Cline session."}))

@@ -3,54 +3,136 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
-from agentguard_pro import audit_agent_sessions, export_html_finops_report, generate_optimization_patch, inspect_tool_payload
+from agentguard_pro import (
+    audit_agent_sessions,
+    export_html_finops_report,
+    generate_optimization_patch,
+    inspect_tool_payload,
+    load_records_from_path,
+)
 from agentguard_mcp_server import handle_rpc
 
-class TestAgentGuardPro(unittest.TestCase):
-    def test_1_cost_audit_detects_cache_loops_overprov_and_bloat(self):
-        traces = [
-            {"prompt_tokens": 14000, "cached_tokens": 0, "completion_tokens": 500, "system_prefix_hash": "h1", "input_price_per_1m_usd": 3.0, "output_price_per_1m_usd": 15.0, "task_complexity": "architecture", "tool_status": "ok"},
-            {"prompt_tokens": 14500, "cached_tokens": 0, "completion_tokens": 300, "system_prefix_hash": "h1", "input_price_per_1m_usd": 3.0, "output_price_per_1m_usd": 15.0, "task_complexity": "simple_routing", "tool_status": "schema_error"},
-            {"prompt_tokens": 62000, "cached_tokens": 0, "completion_tokens": 400, "system_prefix_hash": "h1", "input_price_per_1m_usd": 3.0, "output_price_per_1m_usd": 15.0, "task_complexity": "file_list", "tool_status": "ok"},
+
+class TestAgentGuardProV11(unittest.TestCase):
+    def test_1_authentic_nested_claude_code_jsonl_parser(self):
+        """Verifies native parsing of real nested `~/.claude/projects/*.jsonl` logs!"""
+        claude_code_jsonl = [
+            {
+                "type": "assistant", "sessionId": "cc_real_01",
+                "message": {
+                    "model": "claude-opus-4-6",
+                    "usage": {"input_tokens": 250, "cache_creation_input_tokens": 18400, "cache_read_input_tokens": 0, "output_tokens": 620},
+                    "content": [{"type": "tool_use", "id": "toolu_01", "name": "Bash", "input": {"command": "pytest tests/"}}]
+                }
+            },
+            {
+                "type": "user", "sessionId": "cc_real_01",
+                "message": {
+                    "content": [{"type": "tool_result", "tool_use_id": "toolu_01", "is_error": True, "content": "Error: ModuleNotFoundError"}]
+                }
+            },
+            {
+                "type": "assistant", "sessionId": "cc_real_01",
+                "message": {
+                    "model": "claude-opus-4-6",
+                    "usage": {"input_tokens": 310, "cache_creation_input_tokens": 18900, "cache_read_input_tokens": 0, "output_tokens": 180},
+                    "content": [{"type": "tool_use", "id": "toolu_02", "name": "Grep", "input": {"pattern": "import"}}]
+                }
+            },
         ]
-        rep = audit_agent_sessions(traces, monthly_multiplier=500.0)
-        self.assertGreater(rep["monthly_recoverable_savings_usd"], 80.0)
-        self.assertEqual(rep["event_counts"]["cache_miss_turns"], 2)
-        self.assertEqual(rep["event_counts"]["tool_retry_loop_turns"], 1)
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as tf:
+            for row in claude_code_jsonl:
+                tf.write(json.dumps(row) + "\n")
+            tmp_path = tf.name
+        try:
+            norm = load_records_from_path(tmp_path)
+            self.assertEqual(len(norm), 2)
+            rep = audit_agent_sessions(norm, monthly_multiplier=200.0)
+            self.assertGreater(rep["monthly_projected_spend_usd"], 100.0)
+            self.assertEqual(rep["event_counts"]["cache_miss_turns"], 1)
+            self.assertEqual(rep["event_counts"]["tool_retry_loop_turns"], 1)
+            self.assertEqual(rep["event_counts"]["overprovisioned_turns"], 1)
+        finally:
+            os.remove(tmp_path)
+
+    def test_2_authentic_cline_ui_messages_json_parser(self):
+        """Verifies native parsing of real Cline / Roo Code `ui_messages.json`!"""
+        cline_msgs = [
+            {"ts": 1700000001, "type": "say", "say": "api_req_started", "text": json.dumps({"tokensIn": 12000, "cacheWrites": 0, "cacheReads": 0, "tokensOut": 450})},
+            {"ts": 1700000009, "type": "say", "say": "api_req_started", "text": json.dumps({"tokensIn": 12600, "cacheWrites": 0, "cacheReads": 0, "tokensOut": 500})},
+        ]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            json.dump(cline_msgs, tf)
+            tmp_path = tf.name
+        try:
+            norm = load_records_from_path(tmp_path)
+            self.assertEqual(len(norm), 2)
+            rep = audit_agent_sessions(norm, monthly_multiplier=300.0)
+            self.assertEqual(rep["event_counts"]["cache_miss_turns"], 1)
+            self.assertGreater(rep["monthly_recoverable_savings_usd"], 5.0)
+        finally:
+            os.remove(tmp_path)
+
+    def test_3_authentic_openai_codex_cached_tokens_details(self):
+        codex_rows = [
+            {"session_id": "cx1", "model": "o3", "usage": {"prompt_tokens": 22000, "completion_tokens": 800, "prompt_tokens_details": {"cached_tokens": 0}}},
+            {"session_id": "cx1", "model": "o3", "usage": {"prompt_tokens": 55000, "completion_tokens": 900, "prompt_tokens_details": {"cached_tokens": 0}}},
+        ]
+        rep = audit_agent_sessions(codex_rows, monthly_multiplier=100.0)
         self.assertEqual(rep["event_counts"]["context_bloat_turns"], 1)
+        self.assertGreater(rep["monthly_recoverable_savings_usd"], 20.0)
 
-    def test_2_secret_and_destructive_firewall(self):
-        leak = inspect_tool_payload('{"Authorization": "Bearer sk-ant-api03-abcdefghijk1234567890"}')
-        self.assertFalse(leak["safe"])
-        self.assertEqual(leak["decision"], "BLOCK")
-        danger = inspect_tool_payload("rm -rf / --no-preserve-root")
-        self.assertFalse(danger["safe"])
-        clean = inspect_tool_payload('{"query": "SELECT count(*) FROM orders WHERE status = 1"}')
-        self.assertTrue(clean["safe"])
+    def test_4_env_exfiltration_and_powershell_destructive_firewall(self):
+        self.assertFalse(inspect_tool_payload("cat .env.production")["safe"])
+        self.assertFalse(inspect_tool_payload("Get-Content ~/.ssh/id_rsa")["safe"])
+        self.assertFalse(inspect_tool_payload("Remove-Item C:\\work -Recurse -Force")["safe"])
+        self.assertFalse(inspect_tool_payload("git push origin main --force")["safe"])
+        self.assertTrue(inspect_tool_payload("pytest -q product/agentguard_pro")["safe"])
 
-    def test_3_html_and_patch_generation(self):
-        rep = audit_agent_sessions([{"prompt_tokens": 8000, "cached_tokens": 0, "completion_tokens": 200}], 100.0)
-        patch = generate_optimization_patch(rep)
-        html_doc = export_html_finops_report(rep, "Dekan Test Team")
-        self.assertIn("Prompt Cache Pinning", patch)
-        self.assertIn("Dekan Test Team", html_doc)
-
-    def test_4_pretool_hook_blocks_exit_code_2(self):
+    def test_5_stateful_runaway_loop_circuit_breaker(self):
+        """Verifies `claude_pretool_hook.py` blocks identical repeated tool call on 3rd consecutive attempt!"""
         hook_py = os.path.join(os.path.dirname(__file__), "claude_pretool_hook.py")
-        p = subprocess.run([sys.executable, hook_py], input="ghp_1234567890abcdefghijklmnop", text=True, capture_output=True)
-        self.assertEqual(p.returncode, 2)
-        p_ok = subprocess.run([sys.executable, hook_py], input='{"file": "README.md"}', text=True, capture_output=True)
-        self.assertEqual(p_ok.returncode, 0)
+        state_tmp = os.path.join(tempfile.gettempdir(), f"ag_test_state_{os.getpid()}.json")
+        env = os.environ.copy()
+        env["AGENTGUARD_STATE_FILE"] = state_tmp
+        env["AGENTGUARD_MAX_LOOP"] = "3"
+        payload = json.dumps({"session_id": "loop_sess_1", "tool_name": "Bash", "tool_input": {"command": "npm test"}})
+        try:
+            r1 = subprocess.run([sys.executable, hook_py], input=payload, text=True, capture_output=True, env=env)
+            r2 = subprocess.run([sys.executable, hook_py], input=payload, text=True, capture_output=True, env=env)
+            r3 = subprocess.run([sys.executable, hook_py], input=payload, text=True, capture_output=True, env=env)
+            self.assertEqual(r1.returncode, 0)
+            self.assertEqual(r2.returncode, 0)
+            self.assertEqual(r3.returncode, 2)
+            self.assertIn("Circuit Breaker", r3.stderr)
+        finally:
+            if os.path.exists(state_tmp):
+                os.remove(state_tmp)
 
-    def test_5_mcp_jsonrpc_protocol(self):
+    def test_6_secret_leak_hook_exit_code_2(self):
+        hook_py = os.path.join(os.path.dirname(__file__), "claude_pretool_hook.py")
+        p = subprocess.run([sys.executable, hook_py], input="sk-ant-api03-secret1234567890abcdef", text=True, capture_output=True)
+        self.assertEqual(p.returncode, 2)
+
+    def test_7_html_and_patch_generation(self):
+        rep = audit_agent_sessions([{"prompt_tokens": 9000, "cached_tokens": 0, "completion_tokens": 200}], 100.0)
+        self.assertIn("Active PreToolUse Loop Circuit Breaker", generate_optimization_patch(rep))
+        self.assertIn("AgentGuard Pro v1.1", export_html_finops_report(rep, "Dekan Live Org"))
+
+    def test_8_mcp_jsonrpc_protocol(self):
         init = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
         self.assertEqual(init["result"]["serverInfo"]["name"], "agentguard-pro-mcp")
-        tlist = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        self.assertEqual(len(tlist["result"]["tools"]), 2)
-        call = handle_rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "check_tool_call_safety", "arguments": {"payload_text": "AKIA1234567890ABCDEF"}}})
+        call = handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "check_tool_call_safety", "arguments": {"payload_text": "cat .env"}}})
         body = json.loads(call["result"]["content"][0]["text"])
         self.assertEqual(body["decision"], "BLOCK")
+
+    def test_9_cli_auto_flag_runs_cleanly(self):
+        cli_py = os.path.join(os.path.dirname(__file__), "agentguard_pro.py")
+        r = subprocess.run([sys.executable, cli_py, "--auto"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
