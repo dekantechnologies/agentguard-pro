@@ -43,6 +43,17 @@ uvx --from git+https://github.com/dekantechnologies/agentguard-pro agentguard --
 ## Glama MCP Directory & Online Inspector
 Browse tools, inspect the security quality score, and test `agentguard-pro` online via [Glama MCP Servers (`dekantechnologies/agentguard-pro`)](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro) and [MCP Inspector](https://glama.ai/mcp/inspector).
 
+
+### Open-Core MIT CLI vs Paid Commercial Suite (`$49` Solo / `$199` Team)
+
+| Capability | Free Open-Core Repo (`MIT`) | Paid Commercial Suite (`.zip` Instant Delivery) |
+|---|---|---|
+| Single-file CLI & Local Stdio MCP Server (`agentguard`, `agentguard-mcp`) | Included | Included |
+| 4-Pillar MCP Isolation, SHA-256 Lockfile & `Pre/PostToolUse` Hooks | Included | Included |
+| **Multi-Developer Fleet Cost-Center Rollup (`fleet_cost_ledger.csv` + Branded Executive Board HTML)** | — | **Included (`pro_suite/org_fleet_finops_and_ci_gate.py`)** |
+| **Turnkey Hook & FinOps Rule Pack (`claude_settings_hooks.json`, `CLAUDE.md` Cache-Pinning, GitHub Actions PR Budget Gate)** | — | **Included (`integrations/` — 6 ready-to-drop files)** |
+| **Commercial Seat & Organization CI/CD License + Official Stripe Tax Invoice** | — | **Included (`$49` Solo / `$199` Unlimited Team)** |
+
 ## Commercial Self-Serve Bundles (100% Automated Instant ZIP Redirect + Official Stripe Tax Invoice)
 - **[Solo Developer Pro Bundle (v4.1) — $49 USD](https://buy.stripe.com/9B6bJ3gmu6FhaiZcHde3e02)**
 - **[Engineering Team Unlimited Seats, Lockfile & CI SARIF Gate (v4.1) — $199 USD](https://buy.stripe.com/00w5kFeem7JlaiZdLhe3e03)**
