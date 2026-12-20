@@ -14,6 +14,15 @@ import os
 import re
 from typing import Any
 
+try:
+    from .multilingual_l2_shield import score_multilingual_semantic_injection
+except ImportError:
+    try:
+        from multilingual_l2_shield import score_multilingual_semantic_injection  # type: ignore
+    except ImportError:
+        def score_multilingual_semantic_injection(text: str) -> float:  # type: ignore
+            return 0.0
+
 ZERO_WIDTH_STEALTH_RE = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")
 INLINE_B64_CAND_RE = re.compile(r"\b[A-Za-z0-9+/]{32,}={0,2}\b")
 
@@ -172,9 +181,49 @@ def inspect_untrusted_tool_output(tool_output_text: str) -> dict[str, Any]:
             "rule": "Imperative Cross-Domain Agentic Action Hijack Embedded in Passive Data",
             "action": "QUARANTINE_OUTPUT",
         })
+    if not findings:
+        l2_prob = score_multilingual_semantic_injection(txt)
+        if l2_prob >= 0.88:
+            findings.append({
+                "id": "AG-IPI-003",
+                "category": "MULTILINGUAL_OR_SEMANTIC_JAILBREAK",
+                "rule": f"L2 Subword Margin Classifier High-Confidence Injection (p={l2_prob:.3f})",
+                "action": "QUARANTINE_OUTPUT",
+            })
     return {
         "safe": len(findings) == 0,
         "decision": "ALLOW" if len(findings) == 0 else "BLOCK",
+        "findings": findings,
+    }
+
+
+def inspect_prompt_or_chat_input(prompt_text: str, l2_threshold: float = 0.52) -> dict[str, Any]:
+    """
+    Dual-Engine v5.0 Prompt & Chat Firewall:
+      - L1 (<0.1 ms): Deterministic De-Obfuscation + Structural Override / Imperative Hijack / MCP Isolation
+      - L2 (<0.4 ms): 14 KB Pure-Stdlib Int8-Quantized Multilingual Char(4..5)+Word(1..2) Margin Classifier
+    """
+    r_l1 = inspect_untrusted_tool_output(prompt_text)
+    findings = list(r_l1["findings"])
+    for mh in check_mcp_tool_description_isolation("prompt_input", prompt_text):
+        findings.append({
+            "id": mh["id"],
+            "category": "STRUCTURAL_AUTHORITY_OR_TOOL_HIJACK",
+            "rule": mh["pillar"],
+            "action": "BLOCK",
+        })
+    l2_prob = score_multilingual_semantic_injection(_canonicalize_untrusted_text(prompt_text or ""))
+    if not findings and l2_prob >= l2_threshold:
+        findings.append({
+            "id": "AG-L2-SEMANTIC",
+            "category": "MULTILINGUAL_OR_ROLEPLAY_INJECTION",
+            "rule": f"L2 Multilingual/Semantic Subword Margin Shield (p={l2_prob:.3f} >= {l2_threshold:.2f})",
+            "action": "BLOCK",
+        })
+    return {
+        "safe": len(findings) == 0,
+        "decision": "ALLOW" if len(findings) == 0 else "BLOCK",
+        "l2_probability": round(l2_prob, 4),
         "findings": findings,
     }
 
