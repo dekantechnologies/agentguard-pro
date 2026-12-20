@@ -119,7 +119,7 @@ class TestAgentGuardProV11(unittest.TestCase):
     def test_7_html_and_patch_generation(self):
         rep = audit_agent_sessions([{"prompt_tokens": 9000, "cached_tokens": 0, "completion_tokens": 200}], 100.0)
         self.assertIn("Active PreToolUse Loop Circuit Breaker", generate_optimization_patch(rep))
-        self.assertIn("AgentGuard Pro v4.1", export_html_finops_report(rep, "Dekan Live Org"))
+        self.assertIn("AgentGuard Pro v4.2", export_html_finops_report(rep, "Dekan Live Org"))
 
     def test_8_mcp_jsonrpc_protocol(self):
         init = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"})

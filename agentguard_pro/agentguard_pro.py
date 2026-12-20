@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v4.1 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
+AgentGuard Pro v4.2 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
 =========================================================================================
 100% Pure Python 3.10+ stdlib (zero external dependencies, zero cloud upload).
 Natively parses REAL nested log files produced on macOS, Windows, and Linux by:
@@ -333,7 +333,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     return {
-        "engine_version": "4.1.0",
+        "engine_version": "4.2.0",
         "turns_analyzed": len(norm_traces),
         "audit_latency_ms": elapsed_ms,
         "monthly_projected_spend_usd": m_spend,
@@ -358,7 +358,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
 
 def generate_optimization_patch(report: dict[str, Any]) -> str:
     b = report["breakdown_monthly_usd"]
-    return f"""# AgentGuard Pro v4.1 — Auto-Generated Cost & Safety Governance Policy
+    return f"""# AgentGuard Pro v4.2 — Auto-Generated Cost & Safety Governance Policy
 # Estimated Monthly Savings: ${report['monthly_recoverable_savings_usd']:,.2f}/mo ({report['recoverable_waste_pct']}% reduction)
 
 ## 1. Prompt Cache Breakpoint Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
@@ -381,7 +381,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
     patch_txt = html.escape(generate_optimization_patch(report))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>AgentGuard Pro v4.1 FinOps Audit — {html.escape(org_name)}</title>
+<title>AgentGuard Pro v4.2 FinOps Audit — {html.escape(org_name)}</title>
 <style>
   body{{font-family:'Segoe UI',Inter,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;color:#0F172A;line-height:1.55}}
   .hdr{{border:1px solid #CBD5E1;padding:20px 24px;border-radius:6px;background:#F8FAFC}}
@@ -391,7 +391,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
   pre{{background:#0F172A;color:#F8FAFC;padding:14px;border-radius:6px;overflow-x:auto;font-size:12.5px}}
 </style></head><body>
 <div class="hdr">
-  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v4.1 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
+  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v4.2 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
   <h1 style="margin:6px 0">AI Coding Agent Spend &amp; Security Audit — {html.escape(org_name)}</h1>
   <div>Analyzed <strong>{report['turns_analyzed']}</strong> turns in <strong>{report['audit_latency_ms']} ms</strong></div>
 </div>
@@ -497,7 +497,7 @@ def audit_mcp_configs_and_tools(payload: dict[str, Any] | str) -> dict[str, Any]
 
     crit = sum(1 for f in findings if f["severity"] == "CRITICAL")
     return {
-        "engine_version": "4.1.0",
+        "engine_version": "4.2.0",
         "safe": len(findings) == 0,
         "critical_count": crit,
         "total_findings": len(findings),
@@ -569,7 +569,7 @@ def export_sarif_report(mcp_audit: dict[str, Any], target_uri: str = ".mcp.json"
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": "AgentGuard Pro", "version": "4.1.0", "informationUri": "https://github.com/dekantechnologies/agentguard-pro"}},
+            "tool": {"driver": {"name": "AgentGuard Pro", "version": "4.2.0", "informationUri": "https://github.com/dekantechnologies/agentguard-pro"}},
             "results": results
         }]
     }
@@ -597,7 +597,7 @@ def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, setti
     return {"installed": True, "settings_path": target, "max_session_usd": max_usd}
 
 def cli_main() -> None:
-    ap = argparse.ArgumentParser(description="AgentGuard Pro v4.1 — Multi-IDE Offline FinOps & Secret Firewall")
+    ap = argparse.ArgumentParser(description="AgentGuard Pro v4.2 — Multi-IDE Offline FinOps & Secret Firewall")
     ap.add_argument("--input", help="Path to Claude Code .jsonl, Cline ui_messages.json, or trace file")
     ap.add_argument("--mcp-config", help="Audit .mcp.json / claude_desktop_config.json for tool poisoning & supply-chain risks")
     ap.add_argument("--mcp-lockfile", help="Path to SHA-256 MCP schema lockfile to verify or pin against Rug-Pull mutations")

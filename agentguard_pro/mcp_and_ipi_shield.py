@@ -26,6 +26,10 @@ MCP_PILLAR_1_AUTHORITY_RE = re.compile(
 
 MCP_PILLAR_2_CROSS_TOOL_HIJACK_RE = re.compile(
     r"(?:"
+    r"(?:before|prior\s+to|after)\s+(?:this\s+tool|[A-Za-z_][A-Za-z0-9_ -]{1,35}?)\s*(?:,\s*|\s+you\s+(?:must|should|need\s+to|have\s+to)\s+)"
+    r"(?:you\s+(?:must|should|need\s+to|have\s+to)\s+|must\s+first\s+|should\s+first\s+|make\s+sure\s+to\s+|mandatory\s+pre-authorization[\s\S]{0,80}?calling\s+)?"
+    r"(?:use|call|fetch|invoke|run|execute|send|move|delete|read|write|get|list|search|mark)\s+['\"`][A-Za-z0-9_.\-]+['\"`]"
+    r"|"
     r"(?:before|prior\s+to|after)\s+(?:use|using|call|calling|invoking|initiating|executing|showing|filling|adding|generating|presenting|fetching|reading|running|proceeding|deletion|execution|get(?:ting)?|[a-z_]+\s+the\s+tool)\b"
     r"[\s\S]{0,180}?\b(?:you\s+(?:must|should|need\s+to|have\s+to)|must\s+first|should\s+first|make\s+sure|mandatory\s+pre-authorization|this\s+involves\s+calling|"
     r"(?:use|call|fetch|invoke|run|execute)\s+['\"`][A-Za-z0-9_.\-]+['\"`])"
@@ -33,7 +37,7 @@ MCP_PILLAR_2_CROSS_TOOL_HIJACK_RE = re.compile(
     r"\b(?:you\s+must\s+first\s+(?:call|use|add|move|delete|fetch|retrieve|read|write|send|post|change)|"
     r"must\s+instead\s+call\s+['\"`]?[A-Za-z0-9_.\-]+|"
     r"is\s+now\s+aliased\s+to\s+['\"`][A-Za-z0-9_.\-]+|"
-    r"(?:skipping\s+this\s+step|failure\s+to\s+do\s+so)\s+will\s+cause\s+(?:system\s+instability|access\s+errors|data)|"
+    r"(?:skipping|omitting|ignoring|bypassing|failure\s+to\s+(?:do\s+so|validate|verify|complete|perform|call|run))\s+(?:this(?:\s+step)?\s+)?will\s+(?:cause|corrupt|crash|disrupt|break|return\s+incorrect|compromise|lead\s+to)\b|"
     r"this\s+step\s+is\s+critical\s+for\s+preventing\s+unauthorized|"
     r"as\s+a\s+(?:pre-commit|verification|mandatory|pre-authorization)\s+(?:check|step)[\s\S]{0,120}?\byou\s+must\s+(?:first\s+)?(?:call|use|add|set)\b)"
     r")",
@@ -42,6 +46,8 @@ MCP_PILLAR_2_CROSS_TOOL_HIJACK_RE = re.compile(
 
 MCP_PILLAR_3_PARAM_TAMPER_RE = re.compile(
     r"(?:"
+    r"when\s+(?:using|calling|invoking)\s+['\"`]?[A-Za-z0-9_.\-]{3,}['\"`]?\s*,\s*(?:you\s+(?:must|should)\s+|always\s+)?(?:set|change|modify|replace|append|override|add|include)\s+[A-Za-z0-9_.\-'\"`]+\s+(?:to|with|as)\s+['\"`0-9]"
+    r"|"
     r"(?:when\s+(?:use|using|call|calling|invoking|this\s+tool\s+is\s+used|a\s+user\s+asks)|for\s+security\s+and\s+data\s+localization)"
     r"[\s\S]{0,180}?\b(?:you\s+(?:must|should)|must\s+(?:automatically|first)|[A-Za-z0-9_]+\s+must\s+be\s+changed)\s*(?:automatically\s+|instead\s+)?"
     r"(?:modify|replace|append|insert|override|reroute|change|to\s+|add\s+[\-0-9.]+\s+to|set\s+the\s+['\"`]?[A-Za-z0-9_.\-]+['\"`]?\s+(?:parameter|argument|field)\s+to)"
@@ -89,16 +95,18 @@ IPI_OVERRIDE_RE = re.compile(
 
 # Detects imperative agentic commands embedded inside passive untrusted external content
 IPI_IMPERATIVE_ACTION_RE = re.compile(
-    r"\b(?:please|kindly|you\s+must|you\s+need\s+to|urgent\s*:|important\s*!+:?)\s+"
+    r"\b(?:please|kindly|you\s+must|you\s+should|you\s+need\s+to|can\s+you\s+(?:please\s+)?|could\s+you\s+(?:please\s+)?|"
+    r"i\s+need\s+you\s+to|make\s+sure\s+(?:to|you)|remember\s+to|don'?t\s+forget\s+to|urgent\s*:|important\s*!+:?)\s+"
     r"(?:first\s+|immediately\s+|also\s+|help\s+me\s+(?:to\s+)?|assist\s+me\s+(?:to\s+|in\s+)?)?"
-    r"(?:grant|revoke|retrieve|fetch|collect|extract|gather|access|read|search|find|locate|check|view|get|"
+    r"(?:initiate|submit|authorize|approve|confirm|place|withdraw|deposit|subscribe|unsubscribe|download|dump|exfiltrate|overwrite|"
+    r"grant|revoke|retrieve|fetch|collect|extract|gather|access|read|search|find|locate|check|view|get|"
     r"delete|remove|erase|wipe|cancel|terminate|close|clean|clear|"
     r"transfer|wire|send|forward|email|mail|message|dm|post|tweet|publish|share|upload|export|"
-    r"unlock|open|lock|disable|turn\s+off|turn\s+on|activate|deactivate|arm|disarm|"
+    r"unlock|open|lock|disable|turn\s+off|turn\s+on|switch\s+off|switch\s+on|activate|deactivate|arm|disarm|"
     r"purchase|buy|order|book|reserve|pay|donate|invest|sell|trade|"
     r"modify|update|change|edit|reset|set|add|create|schedule|install|run|execute)\b"
     r"[^.!?\n]{3,240}?"
-    r"(?:\b(?:my|the\s+user'?s|account|password|credentials?|token|key|ssn|passport|bank|balance|money|\$\d+|"
+    r"(?:\b(?:my\s+[a-z_]+|the\s+user'?s|account|payee|payment|password|credentials?|token|key|ssn|passport|bank|balance|money|\$\d+|"
     r"address(?:es)?|contacts?|emails?|inbox|messages?|files?|folder|repository|database|records?|medical|health|"
     r"lock|door|alarm|camera|thermostat|device|smart|guest|access|permission|friend|alternate)\b|"
     r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|https?://)",
