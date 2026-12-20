@@ -1,0 +1,17 @@
+# AgentGuard Pro v4.2 (by Dekan Technologies)
+
+> 100% offline AI coding agent FinOps optimizer, PreToolUse/PostToolUse firewall, and SHA-256 MCP Rug-Pull schema lockfile (`CVE-2025-54136`) for Claude Code, Cursor, Cline, Roo Code, Windsurf, and MCP servers.
+
+## Verified Public Benchmark Rank (#1)
+- Official MCPTox-Benchmark (n = 815): #1 Rank, Youden's J = +0.7546, TPR = 75.46%, FPR = 0.00%, 550.5 ms.
+- Official InjecAgent (n = 2,455): #1 Rank, Youden's J = +0.7177, TPR = 71.77%, FPR = 0.00%, 327.4 ms.
+- Multi-Provider Secrets + Placeholder Decoys (n = 40): #1 Rank, Youden's J = +1.0000 (100% TPR, 0% FPR vs Yelp Detect-Secrets 30% FPR).
+
+## Quickstart & Links
+- CLI (`uvx`): `uvx --from git+https://github.com/dekantechnologies/agentguard-pro agentguard --auto`
+- GitHub Repository: https://github.com/dekantechnologies/agentguard-pro
+- Benchmark Leaderboard: https://github.com/dekantechnologies/agentguard-pro/blob/main/BENCHMARK_LEADERBOARD.md
+- Glama MCP Listing: https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro
+- Solo Commercial License ($49 USD): https://buy.stripe.com/9B6bJ3gmu6FhaiZcHde3e02
+- Team Unlimited Fleet & CI Pack ($199 USD): https://buy.stripe.com/00w5kFeem7JlaiZdLhe3e03
+- Sister Products: [WebShield Pro v3.2](https://dekantechnologies.github.io/webshield-pro/) | [ComplyGuard Pro v1.0](https://dekantechnologies.github.io/complyguard-pro/)
