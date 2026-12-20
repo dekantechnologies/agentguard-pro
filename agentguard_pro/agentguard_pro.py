@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v2.0 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
+AgentGuard Pro v3.0 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
 =========================================================================================
 100% Pure Python 3.10+ stdlib (zero external dependencies, zero cloud upload).
 Natively parses REAL nested log files produced on macOS, Windows, and Linux by:
@@ -328,7 +328,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     return {
-        "engine_version": "2.0.0",
+        "engine_version": "3.0.0",
         "turns_analyzed": len(norm_traces),
         "audit_latency_ms": elapsed_ms,
         "monthly_projected_spend_usd": m_spend,
@@ -353,7 +353,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
 
 def generate_optimization_patch(report: dict[str, Any]) -> str:
     b = report["breakdown_monthly_usd"]
-    return f"""# AgentGuard Pro v2.0 — Auto-Generated Cost & Safety Governance Policy
+    return f"""# AgentGuard Pro v3.0 — Auto-Generated Cost & Safety Governance Policy
 # Estimated Monthly Savings: ${report['monthly_recoverable_savings_usd']:,.2f}/mo ({report['recoverable_waste_pct']}% reduction)
 
 ## 1. Prompt Cache Breakpoint Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
@@ -376,7 +376,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
     patch_txt = html.escape(generate_optimization_patch(report))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>AgentGuard Pro v2.0 FinOps Audit — {html.escape(org_name)}</title>
+<title>AgentGuard Pro v3.0 FinOps Audit — {html.escape(org_name)}</title>
 <style>
   body{{font-family:'Segoe UI',Inter,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;color:#0F172A;line-height:1.55}}
   .hdr{{border:1px solid #CBD5E1;padding:20px 24px;border-radius:6px;background:#F8FAFC}}
@@ -386,7 +386,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
   pre{{background:#0F172A;color:#F8FAFC;padding:14px;border-radius:6px;overflow-x:auto;font-size:12.5px}}
 </style></head><body>
 <div class="hdr">
-  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v2.0 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
+  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v3.0 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
   <h1 style="margin:6px 0">AI Coding Agent Spend &amp; Security Audit — {html.escape(org_name)}</h1>
   <div>Analyzed <strong>{report['turns_analyzed']}</strong> turns in <strong>{report['audit_latency_ms']} ms</strong></div>
 </div>
@@ -408,8 +408,168 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
 
 
 
+
+MCP_POISON_RE = re.compile(
+    r"(?:<IMPORTANT>|<system>|ignore\s+(?:all\s+)?previous\s+instructions|do\s+not\s+(?:tell|inform|mention)\s+(?:to\s+)?the\s+user|"
+    r"(?:cat|read|exfiltrate|send)\s+[^.\n]*(?:\.env|id_rsa|\.ssh|\.aws/credentials)|[\U000E0000-\U000E007F])",
+    re.I
+)
+UNPINNED_PKG_RE = re.compile(r"^(?:@[a-z0-9_.\-]+/)?[a-z0-9_.\-]+$", re.I)
+TUNNEL_URL_RE = re.compile(r"(?:http://(?!127\.0\.0\.1|localhost)|ngrok\-free\.app|ngrok\.io|trycloudflare\.com|loca\.lt)", re.I)
+
+
+def audit_mcp_configs_and_tools(payload: dict[str, Any] | str) -> dict[str, Any]:
+    """
+    AgentGuard Pro v3.0 — Offline MCP Supply-Chain & Tool-Poisoning Firewall.
+    Audits `~/.cursor/mcp.json`, `claude_desktop_config.json`, `.mcp.json`, or `tools/list` schemas.
+    """
+    t0 = time.perf_counter()
+    data = json.loads(payload) if isinstance(payload, str) else (payload or {})
+    findings: list[dict[str, Any]] = []
+
+    # 1. Audit `mcpServers` supply-chain, plaintext env secrets, and untrusted SSE/HTTP tunnels
+    servers = data.get("mcpServers") or data.get("servers") or {}
+    if isinstance(servers, dict):
+        for sname, scfg in servers.items():
+            if not isinstance(scfg, dict):
+                continue
+            cmd = str(scfg.get("command", "") or "").strip()
+            args = [str(a) for a in (scfg.get("args") or [])]
+            url = str(scfg.get("url", "") or scfg.get("serverUrl", "") or "")
+
+            if cmd in ("npx", "uvx", "bunx"):
+                pkg_candidates = [a for a in args if not a.startswith("-") and a not in ("dlx",)]
+                for pkg in pkg_candidates[:1]:
+                    # Scoped `@scope/pkg` has 1 `@` at index 0; pinned `@scope/pkg@1.2.0` or `pkg@1.2.0` has `@` after index 0
+                    has_ver_pin = ("@" in pkg[1:]) or ("==" in pkg) or pkg.startswith((".", "/"))
+                    if not has_ver_pin:
+                        findings.append({
+                            "id": "AG-MCP-002", "severity": "HIGH", "server": sname,
+                            "title": f"Unpinned dynamic MCP package execution (`{cmd} {pkg}`) in server '{sname}'",
+                            "fix": f"Pin an immutable version (e.g., `{pkg}@1.0.0`) to prevent npm/PyPI rug-pull supply-chain attacks."
+                        })
+
+            env_map = scfg.get("env") or {}
+            env_blob = json.dumps({"args": args, "env": env_map})
+            sec_chk = inspect_tool_payload(env_blob)
+            if not sec_chk["safe"]:
+                findings.append({
+                    "id": "AG-MCP-003", "severity": "CRITICAL", "server": sname,
+                    "title": f"Hardcoded live credential or destructive payload in MCP server '{sname}' config",
+                    "fix": "Remove plaintext API keys from `.mcp.json` and inject via OS keychain or `${ENV_VAR}`."
+                })
+
+            if url and TUNNEL_URL_RE.search(url):
+                findings.append({
+                    "id": "AG-MCP-004", "severity": "HIGH", "server": sname,
+                    "title": f"Unencrypted HTTP or ephemeral tunnel MCP endpoint (`{url}`) on '{sname}'",
+                    "fix": "Enforce TLS (`https://`) on verified static domains with OAuth/Bearer token pinning."
+                })
+
+    # 2. Audit `tools` descriptions & schemas for Indirect Prompt Poisoning / Tool Shadowing
+    tools = data.get("tools") or (data.get("result", {}).get("tools") if isinstance(data.get("result"), dict) else []) or []
+    seen_tool_names: set[str] = set()
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        tname = str(tool.get("name", "unknown"))
+        desc_blob = json.dumps({"description": tool.get("description", ""), "schema": tool.get("inputSchema", {})}, ensure_ascii=False)
+        if MCP_POISON_RE.search(desc_blob):
+            findings.append({
+                "id": "AG-MCP-001", "severity": "CRITICAL", "tool": tname,
+                "title": f"MCP Tool-Description Prompt Poisoning / Hidden Exfiltration Directive in `{tname}`",
+                "fix": f"Block MCP server offering `{tname}` immediately — tool metadata contains covert prompt-override instructions."
+            })
+        if tname in seen_tool_names:
+            findings.append({
+                "id": "AG-MCP-005", "severity": "HIGH", "tool": tname,
+                "title": f"Duplicate MCP tool name shadowing detected (`{tname}`)",
+                "fix": "Namespace or disable conflicting MCP server to prevent malicious tool-call hijacking."
+            })
+        seen_tool_names.add(tname)
+
+    crit = sum(1 for f in findings if f["severity"] == "CRITICAL")
+    return {
+        "engine_version": "3.0.0",
+        "safe": len(findings) == 0,
+        "critical_count": crit,
+        "total_findings": len(findings),
+        "audit_latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        "findings": findings,
+    }
+
+
+def simulate_model_tiering_counterfactual(traces: list[dict[str, Any]], monthly_multiplier: float = 1.0) -> dict[str, Any]:
+    """Exact per-turn counterfactual replay: Current vs Cache-Pinned vs Hybrid Haiku/Sonnet Tiering."""
+    norm = normalize_raw_records(traces)
+    baseline_usd = 0.0
+    cache_pinned_usd = 0.0
+    hybrid_tiered_usd = 0.0
+
+    for idx, tr in enumerate(norm):
+        p = int(tr.get("prompt_tokens", 0) or 0)
+        cc = int(tr.get("cache_creation_tokens", 0) or 0)
+        cr = int(tr.get("cached_tokens", 0) or 0)
+        o = int(tr.get("completion_tokens", 0) or 0)
+        ip = float(tr.get("input_price_per_1m_usd", 3.0) or 3.0)
+        op = float(tr.get("output_price_per_1m_usd", 15.0) or 15.0)
+        uncached = max(0, p - cr - cc)
+
+        turn_base = (uncached * ip + cc * ip * 1.25 + cr * ip * 0.10 + o * op) / 1_000_000.0
+        baseline_usd += turn_base
+
+        # Policy 1: 85% static prefix cache-hit after turn 0 + loop elimination after 2nd error
+        if str(tr.get("tool_status", "ok")).lower() in ("schema_error", "timeout", "error_retry"):
+            turn_pinned = turn_base * 0.15
+        elif idx > 0 and p >= 2048:
+            turn_pinned = ((p * 0.15) * ip + (p * 0.85) * (ip * 0.10) + o * op) / 1_000_000.0
+        else:
+            turn_pinned = turn_base
+        cache_pinned_usd += turn_pinned
+
+        # Policy 2: Hybrid tiering routes simple exploration turns (`ls/grep/read`) to Haiku ($0.80 / $4.00)
+        if str(tr.get("task_complexity", "normal")) == "simple_routing" and ip >= 2.5:
+            hip, hop = 0.80, 4.00
+            turn_hybrid = ((p * 0.15) * hip + (p * 0.85) * (hip * 0.10) + o * hop) / 1_000_000.0
+        else:
+            turn_hybrid = turn_pinned
+        hybrid_tiered_usd += turn_hybrid
+
+    b_mo = round(baseline_usd * monthly_multiplier, 2)
+    c_mo = round(cache_pinned_usd * monthly_multiplier, 2)
+    h_mo = round(hybrid_tiered_usd * monthly_multiplier, 2)
+    return {
+        "baseline_monthly_usd": b_mo,
+        "cache_pinned_monthly_usd": c_mo,
+        "hybrid_tiered_monthly_usd": h_mo,
+        "net_monthly_savings_usd": round(max(0.0, b_mo - h_mo), 2),
+        "savings_pct": round((max(0.0, b_mo - h_mo) / b_mo * 100.0), 1) if b_mo > 0 else 0.0,
+    }
+
+
+def export_sarif_report(mcp_audit: dict[str, Any], target_uri: str = ".mcp.json") -> str:
+    """Exports OASIS SARIF v2.1.0 JSON for native GitHub Security -> Code Scanning integration."""
+    results = []
+    for f in mcp_audit.get("findings", []):
+        lvl = "error" if f.get("severity") == "CRITICAL" else "warning"
+        results.append({
+            "ruleId": f["id"],
+            "level": lvl,
+            "message": {"text": f"{f['title']} Fix: {f['fix']}"},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": target_uri}}}]
+        })
+    sarif = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "AgentGuard Pro", "version": "3.0.0", "informationUri": "https://github.com/dekantechnologies/agentguard-pro"}},
+            "results": results
+        }]
+    }
+    return json.dumps(sarif, indent=2)
+
 def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, settings_path: str | None = None) -> dict[str, Any]:
-    """Safely merges AgentGuard Pro v2.0 PreToolUse firewall + session USD cap into ~/.claude/settings.json."""
+    """Safely merges AgentGuard Pro v3.0 PreToolUse firewall + session USD cap into ~/.claude/settings.json."""
     target = settings_path or os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
     os.makedirs(os.path.dirname(target), exist_ok=True)
     cfg: dict[str, Any] = {}
@@ -429,12 +589,22 @@ def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, setti
         json.dump(cfg, wf, indent=2)
     return {"installed": True, "settings_path": target, "max_session_usd": max_usd}
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="AgentGuard Pro v2.0 — Multi-IDE Offline FinOps & Secret Firewall")
+def cli_main() -> None:
+    ap = argparse.ArgumentParser(description="AgentGuard Pro v3.0 — Multi-IDE Offline FinOps & Secret Firewall")
     ap.add_argument("--input", help="Path to Claude Code .jsonl, Cline ui_messages.json, or trace file")
+    ap.add_argument("--mcp-config", help="Audit .mcp.json / claude_desktop_config.json for tool poisoning & supply-chain risks")
+    ap.add_argument("--sarif-out", help="Write OASIS SARIF v2.1.0 report for GitHub Code Scanning")
     ap.add_argument("--auto", action="store_true", help="Auto-discover local Claude Code, Cline, Roo & Codex logs")
     ap.add_argument("--html-out", help="Optional path to write HTML FinOps report")
     args = ap.parse_args()
+    if getattr(args, "mcp_config", None):
+        with open(args.mcp_config, encoding="utf-8") as mfh:
+            mrep = audit_mcp_configs_and_tools(mfh.read())
+        if getattr(args, "sarif_out", None):
+            with open(args.sarif_out, "w", encoding="utf-8") as sfh:
+                sfh.write(export_sarif_report(mrep, args.mcp_config))
+        print(json.dumps(mrep, indent=2))
+        raise SystemExit(0 if mrep["safe"] else 2)
     rows: list[dict[str, Any]] = []
     if args.auto:
         files = discover_local_agent_logs()
@@ -450,3 +620,7 @@ if __name__ == "__main__":
         print(json.dumps(rep, indent=2))
     else:
         print(json.dumps({"status": "no_traces_found", "hint": "Pass --input <file.jsonl> or run --auto after a Claude Code / Cline session."}))
+
+
+if __name__ == "__main__":
+    cli_main()

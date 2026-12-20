@@ -1,35 +1,51 @@
 # -*- coding: utf-8 -*-
-"""
-AgentGuard Pro — Standard JSON-RPC 2.0 MCP Server (stdio)
-Compatible with Claude Code, Cursor, Cline, Roo Code, and Apify Pay-Per-Event MCP Store.
-"""
+"""AgentGuard Pro v3.0 — Standard JSON-RPC 2.0 MCP Server (stdio)"""
+from __future__ import annotations
 import json
+import os
 import sys
-from agentguard_pro import audit_agent_sessions, generate_optimization_patch, inspect_tool_payload
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from agentguard_pro import (
+    audit_agent_sessions,
+    audit_mcp_configs_and_tools,
+    generate_optimization_patch,
+    inspect_tool_payload,
+    simulate_model_tiering_counterfactual,
+)
 
 TOOLS = [
     {
-        "name": "audit_agent_token_waste",
-        "description": "Audits Claude Code / Cursor / MCP session turns and returns recoverable USD savings + CLAUDE.md patch.",
+        "name": "audit_coding_agent_cost",
+        "description": "Audits Claude Code, Cursor, Cline & Codex JSONL/JSON logs to quantify monthly USD waste, counterfactual tiering savings & CLAUDE.md patch.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "traces": {"type": "array", "items": {"type": "object"}},
-                "monthly_multiplier": {"type": "number", "default": 1.0}
+                "monthly_multiplier": {"type": "number"}
             },
             "required": ["traces"]
         }
     },
     {
         "name": "check_tool_call_safety",
-        "description": "Pre-flight firewall scan for leaked API keys (Anthropic/OpenAI/GitHub/AWS/Stripe) and destructive commands.",
+        "description": "PreToolUse active firewall scanning shell commands/prompts for API keys, .env/SSH exfiltration, destructive commands & invisible Unicode injection.",
         "inputSchema": {
             "type": "object",
             "properties": {"payload_text": {"type": "string"}},
             "required": ["payload_text"]
         }
+    },
+    {
+        "name": "audit_mcp_supply_chain_and_poisoning",
+        "description": "Scans mcp.json / claude_desktop_config.json or tools/list schemas for MCP tool-description prompt poisoning, unpinned npx -y packages & hardcoded secrets.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"mcp_payload": {"type": "object"}},
+            "required": ["mcp_payload"]
+        }
     }
 ]
+
 
 def handle_rpc(req: dict) -> dict | None:
     method = req.get("method")
@@ -42,26 +58,33 @@ def handle_rpc(req: dict) -> dict | None:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "agentguard-pro-mcp", "version": "1.0.0"}
+                "serverInfo": {"name": "agentguard-pro-mcp", "version": "3.0.0"}
             }
         }
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}}
     if method == "tools/call":
         params = req.get("params", {})
-        tname = params.get("name")
+        name = params.get("name")
         args = params.get("arguments", {})
-        if tname == "audit_agent_token_waste":
-            rep = audit_agent_sessions(args.get("traces", []), float(args.get("monthly_multiplier", 1.0)))
-            rep["recommended_claude_md_patch"] = generate_optimization_patch(rep)
+        if name == "audit_coding_agent_cost":
+            traces = args.get("traces", [])
+            mult = float(args.get("monthly_multiplier", 100.0))
+            rep = audit_agent_sessions(traces, mult)
+            rep["counterfactual_replay"] = simulate_model_tiering_counterfactual(traces, mult)
+            rep["recommended_patch"] = generate_optimization_patch(rep)
             return {"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": json.dumps(rep)}]}}
-        if tname == "check_tool_call_safety":
+        if name == "check_tool_call_safety":
             res = inspect_tool_payload(str(args.get("payload_text", "")))
             return {"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": json.dumps(res)}]}}
-        return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Unknown tool: {tname}"}}
+        if name == "audit_mcp_supply_chain_and_poisoning":
+            res = audit_mcp_configs_and_tools(args.get("mcp_payload", {}))
+            return {"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": json.dumps(res)}]}}
+        return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Unknown tool: {name}"}}
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Unknown method: {method}"}}
 
-if __name__ == "__main__":
+
+def mcp_main() -> None:
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -70,3 +93,7 @@ if __name__ == "__main__":
         if resp is not None:
             sys.stdout.write(json.dumps(resp) + "\n")
             sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    mcp_main()

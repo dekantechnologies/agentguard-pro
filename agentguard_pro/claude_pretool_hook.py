@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v2.0 — Industry-Leading Claude Code `PreToolUse` Active Firewall
+AgentGuard Pro v3.0 — Industry-Leading Claude Code `PreToolUse` Active Firewall
 ===============================================================================
 1. Blocks 7 families of API secret leaks + `.env`/SSH exfiltration + destructive Unix/PowerShell commands.
 2. Blocks indirect prompt-injection & invisible Unicode `U+E0000` payload smuggling.
@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agentguard_pro import audit_agent_sessions, inspect_tool_payload, load_records_from_path
 
 MAX_IDENTICAL_CALLS = int(os.environ.get("AGENTGUARD_MAX_LOOP", "3"))
@@ -80,12 +81,12 @@ def main() -> int:
     safety = inspect_tool_payload(raw)
     if not safety["safe"]:
         rules = ", ".join(f["rule"] for f in safety["findings"])
-        sys.stderr.write(f"[AgentGuard Pro v2.0 Firewall] BLOCKED unsafe tool call: {rules}\n")
+        sys.stderr.write(f"[AgentGuard Pro v3.0 Firewall] BLOCKED unsafe tool call: {rules}\n")
         return 2
 
     reason, detail = check_loop_and_budget(raw)
     if reason:
-        sys.stderr.write(f"[AgentGuard Pro v2.0 {reason}] BLOCKED: {detail}\n")
+        sys.stderr.write(f"[AgentGuard Pro v3.0 {reason}] BLOCKED: {detail}\n")
         return 2
     return 0
 

@@ -1,0 +1,28 @@
+name: 'AgentGuard Pro — AI Agent FinOps & MCP Supply-Chain Firewall'
+description: 'Audits AI coding session logs & .mcp.json configs for token waste, unpinned npx packages, tool-poisoning & leaked secrets (emits SARIF 2.1.0).'
+author: 'Dekan Technologies Co.'
+branding:
+  icon: 'shield'
+  color: 'blue'
+inputs:
+  mcp-config:
+    description: 'Optional path to .mcp.json or .cursor/mcp.json to scan for MCP tool poisoning & supply-chain risks'
+    required: false
+    default: ''
+  sarif-out:
+    description: 'Optional path to emit SARIF v2.1.0 report for GitHub Code Scanning'
+    required: false
+    default: 'agentguard.sarif.json'
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - shell: bash
+      run: |
+        if [ -n "${{ inputs.mcp-config }}" ] && [ -f "${{ inputs.mcp-config }}" ]; then
+          python "${{ github.action_path }}/agentguard_pro/agentguard_pro.py" --mcp-config "${{ inputs.mcp-config }}" --sarif-out "${{ inputs.sarif-out }}"
+        else
+          python "${{ github.action_path }}/agentguard_pro/test_agentguard_pro.py"
+        fi
