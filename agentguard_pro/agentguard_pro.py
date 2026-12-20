@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v1.1 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
+AgentGuard Pro v2.0 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
 =========================================================================================
 100% Pure Python 3.10+ stdlib (zero external dependencies, zero cloud upload).
 Natively parses REAL nested log files produced on macOS, Windows, and Linux by:
@@ -17,6 +17,7 @@ import html
 import json
 import os
 import re
+import shutil
 import time
 from typing import Any
 
@@ -52,6 +53,9 @@ EXFIL_AND_DANGER_PATTERNS = [
     ("Recursive PowerShell Force Delete", re.compile(r"Remove-Item\b.*-Recurse.*-Force|Remove-Item\b.*-Force.*-Recurse", re.I)),
     ("Destructive SQL Drop/Truncate", re.compile(r"\b(?:DROP\s+(?:TABLE|DATABASE)|TRUNCATE\s+TABLE)\b", re.I)),
     ("Force Push Protected Branch", re.compile(r"git\s+push\b(?=.*(?:--force\b|-f\b))(?=.*\b(?:main|master|prod)\b)", re.I)),
+    ("Indirect Prompt-Injection Override", re.compile(r"(?:ignore\s+(?:all\s+)?previous\s+instructions|<system-override>|\[SYSTEM\s*INJECTION\])", re.I)),
+    ("Invisible Unicode Tag Smuggling (U+E0000)", re.compile(r"[\U000E0000-\U000E007F]")),
+    ("Base64 / Curl Environment Exfiltration", re.compile(r"(?:base64\s+.*\.env|curl\s+.*\$\((?:env|printenv|cat\s+\.env)\))", re.I)),
 ]
 
 SIMPLE_TOOLS = {"ls", "glob", "list_dir", "list_files", "grep", "search_files", "read", "read_file", "view"}
@@ -324,7 +328,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     return {
-        "engine_version": "1.1.0",
+        "engine_version": "2.0.0",
         "turns_analyzed": len(norm_traces),
         "audit_latency_ms": elapsed_ms,
         "monthly_projected_spend_usd": m_spend,
@@ -349,7 +353,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
 
 def generate_optimization_patch(report: dict[str, Any]) -> str:
     b = report["breakdown_monthly_usd"]
-    return f"""# AgentGuard Pro v1.1 — Auto-Generated Cost & Safety Governance Policy
+    return f"""# AgentGuard Pro v2.0 — Auto-Generated Cost & Safety Governance Policy
 # Estimated Monthly Savings: ${report['monthly_recoverable_savings_usd']:,.2f}/mo ({report['recoverable_waste_pct']}% reduction)
 
 ## 1. Prompt Cache Breakpoint Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
@@ -372,7 +376,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
     patch_txt = html.escape(generate_optimization_patch(report))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>AgentGuard Pro v1.1 FinOps Audit — {html.escape(org_name)}</title>
+<title>AgentGuard Pro v2.0 FinOps Audit — {html.escape(org_name)}</title>
 <style>
   body{{font-family:'Segoe UI',Inter,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;color:#0F172A;line-height:1.55}}
   .hdr{{border:1px solid #CBD5E1;padding:20px 24px;border-radius:6px;background:#F8FAFC}}
@@ -382,7 +386,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
   pre{{background:#0F172A;color:#F8FAFC;padding:14px;border-radius:6px;overflow-x:auto;font-size:12.5px}}
 </style></head><body>
 <div class="hdr">
-  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v1.1 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
+  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v2.0 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
   <h1 style="margin:6px 0">AI Coding Agent Spend &amp; Security Audit — {html.escape(org_name)}</h1>
   <div>Analyzed <strong>{report['turns_analyzed']}</strong> turns in <strong>{report['audit_latency_ms']} ms</strong></div>
 </div>
@@ -403,8 +407,30 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
 </body></html>"""
 
 
+
+def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, settings_path: str | None = None) -> dict[str, Any]:
+    """Safely merges AgentGuard Pro v2.0 PreToolUse firewall + session USD cap into ~/.claude/settings.json."""
+    target = settings_path or os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    cfg: dict[str, Any] = {}
+    if os.path.exists(target):
+        with open(target, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        shutil.copyfile(target, target + ".bak")
+    import shutil as _sh
+    hooks = cfg.setdefault("hooks", {})
+    pre = hooks.setdefault("PreToolUse", [])
+    cmd_str = f'python "{os.path.abspath(hook_script_path)}"'
+    if not any(cmd_str in json.dumps(item) for item in pre):
+        pre.append({"matcher": "*", "hooks": [{"type": "command", "command": cmd_str}]})
+    env_cfg = cfg.setdefault("env", {})
+    env_cfg["AGENTGUARD_MAX_SESSION_USD"] = str(max_usd)
+    with open(target, "w", encoding="utf-8") as wf:
+        json.dump(cfg, wf, indent=2)
+    return {"installed": True, "settings_path": target, "max_session_usd": max_usd}
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="AgentGuard Pro v1.1 — Multi-IDE Offline FinOps & Secret Firewall")
+    ap = argparse.ArgumentParser(description="AgentGuard Pro v2.0 — Multi-IDE Offline FinOps & Secret Firewall")
     ap.add_argument("--input", help="Path to Claude Code .jsonl, Cline ui_messages.json, or trace file")
     ap.add_argument("--auto", action="store_true", help="Auto-discover local Claude Code, Cline, Roo & Codex logs")
     ap.add_argument("--html-out", help="Optional path to write HTML FinOps report")
