@@ -1,0 +1,9 @@
+{
+  "actorSpecification": 1,
+  "name": "agentguard-pro-mcp",
+  "title": "AgentGuard Pro \u2014 Claude Code / Cursor Cost Optimizer & Secret Firewall (MCP)",
+  "description": "Pay-Per-Event MCP Server auditing coding-agent token waste and blocking leaked secrets / destructive commands.",
+  "version": "1.0",
+  "usesStandbyMode": true,
+  "dockerfile": "../Dockerfile"
+}
