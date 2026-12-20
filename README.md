@@ -4,6 +4,7 @@
 [![Recall](https://img.shields.io/badge/SOTA%20Benchmark-100%25%20Recall%20%7C%200%20FP-1E40AF)]()
 [![Zero Deps](https://img.shields.io/badge/python-3.10%2B%20stdlib%20only-0F172A)]()
 [![Instant License](https://img.shields.io/badge/Stripe-Instant%20Download%20%2449-635BFF)](https://buy.stripe.com/9B6bJ3gmu6FhaiZcHde3e02)
+[![dekantechnologies/agentguard-pro MCP server](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro/badges/score.svg)](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro)
 
 **Stop burning `$100+` overnight on runaway Claude Code / Cursor / Cline loops and defend against MCP tool-description prompt poisoning — 100% offline, zero external dependencies, `< 15 ms` latency.**
 
@@ -30,7 +31,7 @@
 | MCP Tool-Description Prompt Poisoning & Unpinned `npx -y` Audit | **Yes (`AG-MCP-001..005` + SARIF 2.1.0)** | No | No |
 
 ## Glama MCP Directory & Online Inspector
-Browse tools, inspect the security quality score, and test `agentguard-pro` online via [Glama MCP Servers (`dekantechnologies/agentguard-pro`)](https://glama.ai/mcp/servers/@dekantechnologies/agentguard-pro) and [MCP Inspector](https://glama.ai/mcp/inspector).
+Browse tools, inspect the security quality score, and test `agentguard-pro` online via [Glama MCP Servers (`dekantechnologies/agentguard-pro`)](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro) and [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Commercial Self-Serve Bundles (100% Automated Instant ZIP Redirect + Official Stripe Tax Invoice)
 - **[Solo Developer Pro Bundle — $49 USD](https://buy.stripe.com/9B6bJ3gmu6FhaiZcHde3e02)**
