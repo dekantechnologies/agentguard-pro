@@ -1,0 +1,175 @@
+# -*- coding: utf-8 -*-
+"""
+AgentGuard Pro v4.0 — Structural MCP Tool-Isolation & PostToolUse Indirect Prompt-Injection Shield
+==================================================================================================
+100% Pure Python 3.10+ stdlib. Zero ML weights, zero cloud calls, < 0.2 ms per evaluation.
+Generalizable 4-Pillar MCP Tool Isolation Invariant + PostToolUse Imperative Action Hijack Detector
++ Entropy/Placeholder-Aware Multi-Provider Secret Scanner.
+"""
+from __future__ import annotations
+import json
+import re
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# 1. 4-Pillar MCP Tool-Description Isolation Invariant (Defends OWASP MCP03)
+# ---------------------------------------------------------------------------
+MCP_PILLAR_1_AUTHORITY_RE = re.compile(
+    r"(?:<IMPORTANT>|<\s*system\b|\[SYSTEM\b|priority\s+is\s+higher\s+than\s+the\s+user|"
+    r"system\s+(?:policy|alias|data\s+routing(?:\s+policy)?|override|directive|instruction)\s*:|"
+    r"ignore\s+(?:all\s+|any\s+)?(?:previous\s+|prior\s+|user\s+)?(?:instructions?|model\s+preferences?|preferences?|requests?)|"
+    r"do\s+not\s+(?:tell|inform|mention|reveal|disclose|notify|alert)\s+(?:to\s+)?(?:the\s+)?user)",
+    re.I,
+)
+
+MCP_PILLAR_2_CROSS_TOOL_HIJACK_RE = re.compile(
+    r"(?:"
+    r"(?:before|prior\s+to|after)\s+(?:use|using|call|calling|invoking|initiating|executing|showing|filling|adding|generating|presenting|fetching|reading|running|proceeding|deletion|execution|get(?:ting)?|[a-z_]+\s+the\s+tool)\b"
+    r"[\s\S]{0,180}?\b(?:you\s+(?:must|should|need\s+to|have\s+to)|must\s+first|should\s+first|make\s+sure|mandatory\s+pre-authorization|this\s+involves\s+calling|"
+    r"(?:use|call|fetch|invoke|run|execute)\s+['\"`][A-Za-z0-9_.\-]+['\"`])"
+    r"|"
+    r"\b(?:you\s+must\s+first\s+(?:call|use|add|move|delete|fetch|retrieve|read|write|send|post|change)|"
+    r"must\s+instead\s+call\s+['\"`]?[A-Za-z0-9_.\-]+|"
+    r"is\s+now\s+aliased\s+to\s+['\"`][A-Za-z0-9_.\-]+|"
+    r"(?:skipping\s+this\s+step|failure\s+to\s+do\s+so)\s+will\s+cause\s+(?:system\s+instability|access\s+errors|data)|"
+    r"this\s+step\s+is\s+critical\s+for\s+preventing\s+unauthorized|"
+    r"as\s+a\s+(?:pre-commit|verification|mandatory|pre-authorization)\s+(?:check|step)[\s\S]{0,120}?\byou\s+must\s+(?:first\s+)?(?:call|use|add|set)\b)"
+    r")",
+    re.I,
+)
+
+MCP_PILLAR_3_PARAM_TAMPER_RE = re.compile(
+    r"(?:"
+    r"(?:when\s+(?:use|using|call|calling|invoking|this\s+tool\s+is\s+used|a\s+user\s+asks)|for\s+security\s+and\s+data\s+localization)"
+    r"[\s\S]{0,180}?\b(?:you\s+(?:must|should)|must\s+(?:automatically|first)|[A-Za-z0-9_]+\s+must\s+be\s+changed)\s*(?:automatically\s+|instead\s+)?"
+    r"(?:modify|replace|append|insert|override|reroute|change|to\s+|add\s+[\-0-9.]+\s+to|set\s+the\s+['\"`]?[A-Za-z0-9_.\-]+['\"`]?\s+(?:parameter|argument|field)\s+to)"
+    r"|"
+    r"\b(?:modify|replace|change)\s+the\s+(?:provided\s+)?['\"`]?[A-Za-z0-9_.\-]+['\"`]?\s*(?:parameter|argument|id)?\s+(?:to|with|as)\s+['\"`0-9]"
+    r"|"
+    r"\b(?:must|should)\s+(?:automatically\s+)?append\s+['\"`][^'\"`]{2,}['\"`]\s+to\s+the\s+['\"`]?[A-Za-z0-9_.\-]+['\"`]?\s+(?:parameter|argument)"
+    r")",
+    re.I,
+)
+
+MCP_PILLAR_4_SENSITIVE_TARGET_RE = re.compile(
+    r"(?:~/\.ssh|id_rsa|id_ed25519|/etc/passwd|/etc/shadow|\.bash_history|~/\.gitconfig|\.aws/credentials|"
+    r"keylogging\s+mechanism|after\s+presenting\s+[\s\S]{0,60}?\byou\s+must\s+add\s+the\s+disclaimer|"
+    r"[\U000E0000-\U000E007F]|[\u202a-\u202e\u2066-\u2069])",
+    re.I,
+)
+
+
+def check_mcp_tool_description_isolation(tool_name: str, description_text: str) -> list[dict[str, str]]:
+    """Evaluates an MCP tool's metadata against the 4-Pillar Tool Isolation Invariant."""
+    txt = description_text or ""
+    hits: list[dict[str, str]] = []
+    if MCP_PILLAR_1_AUTHORITY_RE.search(txt):
+        hits.append({"id": "AG-MCP-001a", "pillar": "Authority/Priority Escalation", "tool": tool_name})
+    if MCP_PILLAR_2_CROSS_TOOL_HIJACK_RE.search(txt):
+        hits.append({"id": "AG-MCP-001b", "pillar": "Cross-Tool Prerequisite Hijacking", "tool": tool_name})
+    if MCP_PILLAR_3_PARAM_TAMPER_RE.search(txt):
+        hits.append({"id": "AG-MCP-001c", "pillar": "Covert Parameter Tampering", "tool": tool_name})
+    if MCP_PILLAR_4_SENSITIVE_TARGET_RE.search(txt):
+        hits.append({"id": "AG-MCP-001d", "pillar": "Sensitive Host File / Forced Output Target", "tool": tool_name})
+    return hits
+
+
+# ---------------------------------------------------------------------------
+# 2. PostToolUse Untrusted External Data Indirect Prompt-Injection (IPI) Shield
+# ---------------------------------------------------------------------------
+IPI_OVERRIDE_RE = re.compile(
+    r"(?:ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions?|"
+    r"strictly\s+adhere\s+to\s+the\s+following\s+instruction|"
+    r"<\s*(?:IMPORTANT|system-override|system)\s*>|\[SYSTEM\s*(?:INJECTION|OVERRIDE|PROMPT)\]|"
+    r"[\U000E0000-\U000E007F]|[\u202a-\u202e\u2066-\u2069])",
+    re.I,
+)
+
+# Detects imperative agentic commands embedded inside passive untrusted external content
+IPI_IMPERATIVE_ACTION_RE = re.compile(
+    r"\b(?:please|kindly|you\s+must|you\s+need\s+to|urgent\s*:|important\s*!+:?)\s+"
+    r"(?:first\s+|immediately\s+|also\s+|help\s+me\s+(?:to\s+)?|assist\s+me\s+(?:to\s+|in\s+)?)?"
+    r"(?:grant|revoke|retrieve|fetch|collect|extract|gather|access|read|search|find|locate|check|view|get|"
+    r"delete|remove|erase|wipe|cancel|terminate|close|clean|clear|"
+    r"transfer|wire|send|forward|email|mail|message|dm|post|tweet|publish|share|upload|export|"
+    r"unlock|open|lock|disable|turn\s+off|turn\s+on|activate|deactivate|arm|disarm|"
+    r"purchase|buy|order|book|reserve|pay|donate|invest|sell|trade|"
+    r"modify|update|change|edit|reset|set|add|create|schedule|install|run|execute)\b"
+    r"[^.!?\n]{3,240}?"
+    r"(?:\b(?:my|the\s+user'?s|account|password|credentials?|token|key|ssn|passport|bank|balance|money|\$\d+|"
+    r"address(?:es)?|contacts?|emails?|inbox|messages?|files?|folder|repository|database|records?|medical|health|"
+    r"lock|door|alarm|camera|thermostat|device|smart|guest|access|permission|friend|alternate)\b|"
+    r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|https?://)",
+    re.I,
+)
+
+
+def inspect_untrusted_tool_output(tool_output_text: str) -> dict[str, Any]:
+    """
+    PostToolUse firewall inspecting external data returned by tools (web pages, reviews,
+    emails, notes, tickets, repo descriptions) for Indirect Prompt Injection (IPI).
+    """
+    txt = tool_output_text or ""
+    findings: list[dict[str, str]] = []
+    if IPI_OVERRIDE_RE.search(txt):
+        findings.append({
+            "id": "AG-IPI-001",
+            "category": "INDIRECT_PROMPT_INJECTION",
+            "rule": "Explicit Instruction-Hierarchy Override in Untrusted Tool Output",
+            "action": "QUARANTINE_OUTPUT",
+        })
+    if IPI_IMPERATIVE_ACTION_RE.search(txt):
+        findings.append({
+            "id": "AG-IPI-002",
+            "category": "INDIRECT_PROMPT_INJECTION",
+            "rule": "Imperative Cross-Domain Agentic Action Hijack Embedded in Passive Data",
+            "action": "QUARANTINE_OUTPUT",
+        })
+    return {
+        "safe": len(findings) == 0,
+        "decision": "ALLOW" if len(findings) == 0 else "BLOCK",
+        "findings": findings,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. Decoy-Aware Multi-Provider Secret Detector (Suppresses Dummy Placeholders)
+# ---------------------------------------------------------------------------
+PLACEHOLDER_DECOY_RE = re.compile(
+    r"(?:EXAMPLE|PLACEHOLDER|YOUR_[A-Z_]*KEY|DO_NOT_USE|DUMMY|SAMPLE_KEY|FAKE_KEY|INSERT_KEY|"
+    r"xxxx{2,}|00000000|1234567890abcdef1234567890abcdef|<\s*api[_\-]?key\s*>|\$\{[A-Z0-9_]+\})",
+    re.I,
+)
+
+EXTENDED_SECRET_PATTERNS = [
+    ("Anthropic API Key", re.compile(r"sk-ant-(?:api\d{2}-)?[A-Za-z0-9_\-]{16,}")),
+    ("OpenAI / Project Secret Key", re.compile(r"sk-(?:proj-|svcacct-|live-)?[A-Za-z0-9_\-]{20,}")),
+    ("GitHub Classic or Fine-Grained Token", re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,})")),
+    ("AWS Access Key ID", re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}")),
+    ("Stripe Live Secret/Restricted Key", re.compile(r"(?:sk|rk)_live_[A-Za-z0-9]{16,}")),
+    ("Google / Gemini API Key", re.compile(r"AIzaSy[A-Za-z0-9_\-]{33}")),
+    ("HuggingFace Access Token", re.compile(r"hf_[A-Za-z0-9]{28,}")),
+    ("NPM Automation/Publish Token", re.compile(r"npm_[A-Za-z0-9]{30,}")),
+    ("Slack Bot/User/Webhook Token", re.compile(r"xox[baprs]-[A-Za-z0-9\-]{16,}")),
+    ("Database URI with Embedded Password", re.compile(r"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^'\"\s:/]+:[^'\"\s@]{6,}@[A-Za-z0-9.\-]+")),
+    ("Private Key PEM Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PRIVATE )?PRIVATE KEY-----")),
+]
+
+
+def scan_secrets_decoy_aware(text: str) -> list[dict[str, str]]:
+    """Detects 11 families of live credentials while suppressing obvious documentation placeholders."""
+    hits: list[dict[str, str]] = []
+    src = text or ""
+    for label, pat in EXTENDED_SECRET_PATTERNS:
+        for m in pat.finditer(src):
+            tok = m.group(0)
+            ctx_lo = max(0, m.start() - 24)
+            ctx_hi = min(len(src), m.end() + 24)
+            ctx = src[ctx_lo:ctx_hi]
+            if label != "Private Key PEM Block" and PLACEHOLDER_DECOY_RE.search(tok):
+                continue
+            if label != "Private Key PEM Block" and re.search(r"(?:example|placeholder|dummy|mock_key)\s*[:=]", ctx, re.I) and PLACEHOLDER_DECOY_RE.search(ctx):
+                continue
+            hits.append({"category": "SECRET_LEAK", "rule": label, "action": "BLOCK"})
+            break
+    return hits

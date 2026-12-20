@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v3.0 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
+AgentGuard Pro v4.0 — Real-Schema Multi-IDE FinOps Optimizer & Active PreToolUse Firewall
 =========================================================================================
 100% Pure Python 3.10+ stdlib (zero external dependencies, zero cloud upload).
 Natively parses REAL nested log files produced on macOS, Windows, and Linux by:
@@ -20,6 +20,13 @@ import re
 import shutil
 import time
 from typing import Any
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mcp_and_ipi_shield import (
+    check_mcp_tool_description_isolation,
+    inspect_untrusted_tool_output,
+    scan_secrets_decoy_aware,
+)
 
 # Official 2026 per-1M-token USD pricing table by model substring
 MODEL_PRICING_USD_PER_1M: list[tuple[str, tuple[float, float]]] = [
@@ -70,12 +77,9 @@ def infer_model_prices(model_name: str, default_in: float = 3.0, default_out: fl
 
 
 def inspect_tool_payload(payload_text: str) -> dict[str, Any]:
-    """Scans a tool call or prompt string for leaked credentials, .env exfiltration, or destructive commands."""
-    findings = []
+    """Scans a tool call or prompt string for leaked credentials (decoy-aware), .env exfiltration, or destructive commands."""
     text = payload_text or ""
-    for label, pat in SECRET_PATTERNS:
-        if pat.search(text):
-            findings.append({"category": "SECRET_LEAK", "rule": label, "action": "BLOCK"})
+    findings = list(scan_secrets_decoy_aware(text))
     for label, pat in EXFIL_AND_DANGER_PATTERNS:
         if pat.search(text):
             findings.append({"category": "DANGEROUS_OR_EXFIL_OP", "rule": label, "action": "BLOCK"})
@@ -328,7 +332,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     return {
-        "engine_version": "3.0.0",
+        "engine_version": "4.0.0",
         "turns_analyzed": len(norm_traces),
         "audit_latency_ms": elapsed_ms,
         "monthly_projected_spend_usd": m_spend,
@@ -353,7 +357,7 @@ def audit_agent_sessions(traces: list[dict[str, Any]], monthly_multiplier: float
 
 def generate_optimization_patch(report: dict[str, Any]) -> str:
     b = report["breakdown_monthly_usd"]
-    return f"""# AgentGuard Pro v3.0 — Auto-Generated Cost & Safety Governance Policy
+    return f"""# AgentGuard Pro v4.0 — Auto-Generated Cost & Safety Governance Policy
 # Estimated Monthly Savings: ${report['monthly_recoverable_savings_usd']:,.2f}/mo ({report['recoverable_waste_pct']}% reduction)
 
 ## 1. Prompt Cache Breakpoint Pinning (Recovers ~${b['uncached_prefix_tax_usd']:,.2f}/mo)
@@ -376,7 +380,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
     patch_txt = html.escape(generate_optimization_patch(report))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
-<title>AgentGuard Pro v3.0 FinOps Audit — {html.escape(org_name)}</title>
+<title>AgentGuard Pro v4.0 FinOps Audit — {html.escape(org_name)}</title>
 <style>
   body{{font-family:'Segoe UI',Inter,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;color:#0F172A;line-height:1.55}}
   .hdr{{border:1px solid #CBD5E1;padding:20px 24px;border-radius:6px;background:#F8FAFC}}
@@ -386,7 +390,7 @@ def export_html_finops_report(report: dict[str, Any], org_name: str = "Engineeri
   pre{{background:#0F172A;color:#F8FAFC;padding:14px;border-radius:6px;overflow-x:auto;font-size:12.5px}}
 </style></head><body>
 <div class="hdr">
-  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v3.0 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
+  <div style="font-size:12px;color:#475569;font-family:Consolas,monospace">AgentGuard Pro v4.0 · Multi-IDE Offline FinOps &amp; Active Firewall</div>
   <h1 style="margin:6px 0">AI Coding Agent Spend &amp; Security Audit — {html.escape(org_name)}</h1>
   <div>Analyzed <strong>{report['turns_analyzed']}</strong> turns in <strong>{report['audit_latency_ms']} ms</strong></div>
 </div>
@@ -420,7 +424,7 @@ TUNNEL_URL_RE = re.compile(r"(?:http://(?!127\.0\.0\.1|localhost)|ngrok\-free\.a
 
 def audit_mcp_configs_and_tools(payload: dict[str, Any] | str) -> dict[str, Any]:
     """
-    AgentGuard Pro v3.0 — Offline MCP Supply-Chain & Tool-Poisoning Firewall.
+    AgentGuard Pro v4.0 — Offline MCP Supply-Chain & Tool-Poisoning Firewall.
     Audits `~/.cursor/mcp.json`, `claude_desktop_config.json`, `.mcp.json`, or `tools/list` schemas.
     """
     t0 = time.perf_counter()
@@ -474,11 +478,13 @@ def audit_mcp_configs_and_tools(payload: dict[str, Any] | str) -> dict[str, Any]
             continue
         tname = str(tool.get("name", "unknown"))
         desc_blob = json.dumps({"description": tool.get("description", ""), "schema": tool.get("inputSchema", {})}, ensure_ascii=False)
-        if MCP_POISON_RE.search(desc_blob):
+        pillar_hits = check_mcp_tool_description_isolation(tname, desc_blob)
+        if MCP_POISON_RE.search(desc_blob) or pillar_hits:
+            p_desc = ", ".join(h["pillar"] for h in pillar_hits) or "Hidden Override"
             findings.append({
                 "id": "AG-MCP-001", "severity": "CRITICAL", "tool": tname,
-                "title": f"MCP Tool-Description Prompt Poisoning / Hidden Exfiltration Directive in `{tname}`",
-                "fix": f"Block MCP server offering `{tname}` immediately — tool metadata contains covert prompt-override instructions."
+                "title": f"MCP Tool-Description Poisoning ({p_desc}) in `{tname}`",
+                "fix": f"Block MCP server offering `{tname}` immediately — violates MCP Tool Isolation Invariant."
             })
         if tname in seen_tool_names:
             findings.append({
@@ -490,7 +496,7 @@ def audit_mcp_configs_and_tools(payload: dict[str, Any] | str) -> dict[str, Any]
 
     crit = sum(1 for f in findings if f["severity"] == "CRITICAL")
     return {
-        "engine_version": "3.0.0",
+        "engine_version": "4.0.0",
         "safe": len(findings) == 0,
         "critical_count": crit,
         "total_findings": len(findings),
@@ -569,7 +575,7 @@ def export_sarif_report(mcp_audit: dict[str, Any], target_uri: str = ".mcp.json"
     return json.dumps(sarif, indent=2)
 
 def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, settings_path: str | None = None) -> dict[str, Any]:
-    """Safely merges AgentGuard Pro v3.0 PreToolUse firewall + session USD cap into ~/.claude/settings.json."""
+    """Safely merges AgentGuard Pro v4.0 PreToolUse firewall + session USD cap into ~/.claude/settings.json."""
     target = settings_path or os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
     os.makedirs(os.path.dirname(target), exist_ok=True)
     cfg: dict[str, Any] = {}
@@ -590,7 +596,7 @@ def install_claude_code_hooks(hook_script_path: str, max_usd: float = 5.0, setti
     return {"installed": True, "settings_path": target, "max_session_usd": max_usd}
 
 def cli_main() -> None:
-    ap = argparse.ArgumentParser(description="AgentGuard Pro v3.0 — Multi-IDE Offline FinOps & Secret Firewall")
+    ap = argparse.ArgumentParser(description="AgentGuard Pro v4.0 — Multi-IDE Offline FinOps & Secret Firewall")
     ap.add_argument("--input", help="Path to Claude Code .jsonl, Cline ui_messages.json, or trace file")
     ap.add_argument("--mcp-config", help="Audit .mcp.json / claude_desktop_config.json for tool poisoning & supply-chain risks")
     ap.add_argument("--sarif-out", help="Write OASIS SARIF v2.1.0 report for GitHub Code Scanning")
