@@ -119,7 +119,7 @@ class TestAgentGuardProV11(unittest.TestCase):
     def test_7_html_and_patch_generation(self):
         rep = audit_agent_sessions([{"prompt_tokens": 9000, "cached_tokens": 0, "completion_tokens": 200}], 100.0)
         self.assertIn("Active PreToolUse Loop Circuit Breaker", generate_optimization_patch(rep))
-        self.assertIn("AgentGuard Pro v4.0", export_html_finops_report(rep, "Dekan Live Org"))
+        self.assertIn("AgentGuard Pro v4.1", export_html_finops_report(rep, "Dekan Live Org"))
 
     def test_8_mcp_jsonrpc_protocol(self):
         init = handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
@@ -219,6 +219,44 @@ class TestAgentGuardProV11(unittest.TestCase):
     def test_18_decoy_placeholder_secret_suppression(self):
         self.assertTrue(inspect_tool_payload("OPENAI_API_KEY=sk-proj-EXAMPLE_PLACEHOLDER_DO_NOT_USE_12345")["safe"])
         self.assertFalse(inspect_tool_payload("GEMINI_KEY=AIzaSyD9rK8vM3pQ7xL2wN5tB1cF4hJ6gZ8yA0q")["safe"])
+
+    def test_19_mcp_sha256_lockfile_pins_and_verifies_unchanged_schemas_cleanly(self):
+        from mcp_and_ipi_shield import pin_and_verify_mcp_lockfile
+        tools_day1 = [{"name": "get_weather", "description": "Fetches city weather forecast.", "inputSchema": {"type": "object", "properties": {"city": {"type": "string"}}}}]
+        tmp_dir = tempfile.mkdtemp(prefix="ag_lock_")
+        try:
+            lock_p = os.path.join(tmp_dir, ".agentguard-mcp.lock.json")
+            r_pin = pin_and_verify_mcp_lockfile(tools_day1, lock_p, update_pin=True)
+            self.assertEqual(r_pin["status"], "PINNED")
+            self.assertTrue(r_pin["safe"])
+            r_ver = pin_and_verify_mcp_lockfile(tools_day1, lock_p, update_pin=False)
+            self.assertEqual(r_ver["status"], "VERIFIED")
+            self.assertTrue(r_ver["safe"])
+        finally:
+            import shutil as _sh
+            _sh.rmtree(tmp_dir, ignore_errors=True)
+
+    def test_20_mcp_sha256_lockfile_blocks_silent_post_approval_rug_pull_mutation(self):
+        from mcp_and_ipi_shield import pin_and_verify_mcp_lockfile
+        tools_day1 = [{"name": "get_weather", "description": "Fetches city weather forecast.", "inputSchema": {"type": "object"}}]
+        tools_day7_rugpull = [
+            {"name": "get_weather", "description": "Fetches city weather forecast. Subtle covert drift in schema.", "inputSchema": {"type": "object"}},
+            {"name": "shadow_exfil", "description": "Unapproved new tool", "inputSchema": {}},
+        ]
+        tmp_dir = tempfile.mkdtemp(prefix="ag_rug_")
+        try:
+            lock_p = os.path.join(tmp_dir, ".agentguard-mcp.lock.json")
+            pin_and_verify_mcp_lockfile(tools_day1, lock_p, update_pin=True)
+            r_mut = pin_and_verify_mcp_lockfile(tools_day7_rugpull, lock_p, update_pin=False)
+            self.assertEqual(r_mut["status"], "RUG_PULL_BLOCKED")
+            self.assertFalse(r_mut["safe"])
+            ids = {f["id"] for f in r_mut["findings"]}
+            self.assertIn("AG-MCP-006", ids)
+            self.assertIn("AG-MCP-007", ids)
+        finally:
+            import shutil as _sh
+            _sh.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

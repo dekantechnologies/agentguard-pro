@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-AgentGuard Pro v4.0 — Structural MCP Tool-Isolation & PostToolUse Indirect Prompt-Injection Shield
+AgentGuard Pro v4.1 — Structural MCP Tool-Isolation, Rug-Pull Lockfile & PostToolUse IPI Shield
 ==================================================================================================
 100% Pure Python 3.10+ stdlib. Zero ML weights, zero cloud calls, < 0.2 ms per evaluation.
 Generalizable 4-Pillar MCP Tool Isolation Invariant + PostToolUse Imperative Action Hijack Detector
 + Entropy/Placeholder-Aware Multi-Provider Secret Scanner.
 """
 from __future__ import annotations
+import hashlib
 import json
+import os
 import re
 from typing import Any
 
@@ -173,3 +175,76 @@ def scan_secrets_decoy_aware(text: str) -> list[dict[str, str]]:
             hits.append({"category": "SECRET_LEAK", "rule": label, "action": "BLOCK"})
             break
     return hits
+
+
+# ---------------------------------------------------------------------------
+# 4. Cryptographic SHA-256 MCP Tool-Schema Rug-Pull Lockfile (Defends CVE-2025-54136)
+# ---------------------------------------------------------------------------
+def compute_canonical_tool_sha256(tool: dict[str, Any]) -> str:
+    """Computes deterministic SHA-256 digest of an MCP tool's canonical name, description, and inputSchema."""
+    canonical = json.dumps(
+        {
+            "name": str(tool.get("name", "")),
+            "description": str(tool.get("description", "")),
+            "inputSchema": tool.get("inputSchema", {}),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def pin_and_verify_mcp_lockfile(
+    tools: list[dict[str, Any]],
+    lockfile_path: str,
+    update_pin: bool = False,
+) -> dict[str, Any]:
+    """
+    Defends against post-approval MCP Tool Rug-Pull mutations (`CVE-2025-54136` / OWASP MCP03):
+      - First run (or `update_pin=True`): writes deterministic SHA-256 manifest to `lockfile_path`.
+      - Subsequent runs: compares live `tools/list` schemas against pinned SHA-256 digests and flags
+        any silent post-approval `description` or `inputSchema` tampering (`AG-MCP-006`) or unapproved tool injection (`AG-MCP-007`).
+    """
+    current_map = {
+        str(t.get("name", f"tool_{i}")): compute_canonical_tool_sha256(t)
+        for i, t in enumerate(tools or [])
+        if isinstance(t, dict)
+    }
+    if update_pin or not os.path.exists(lockfile_path):
+        parent = os.path.dirname(os.path.abspath(lockfile_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        payload = {"schema_version": "agentguard-mcp-lock-v1", "tools": current_map}
+        with open(lockfile_path, "w", encoding="utf-8") as wf:
+            json.dump(payload, wf, indent=2, sort_keys=True)
+        return {"status": "PINNED", "safe": True, "pinned_count": len(current_map), "findings": []}
+
+    with open(lockfile_path, encoding="utf-8") as rf:
+        saved = json.load(rf)
+    pinned_map: dict[str, str] = saved.get("tools", {}) if isinstance(saved, dict) else {}
+
+    findings: list[dict[str, str]] = []
+    for tname, digest in current_map.items():
+        if tname not in pinned_map:
+            findings.append({
+                "id": "AG-MCP-007",
+                "severity": "HIGH",
+                "tool": tname,
+                "title": f"Unpinned new MCP tool `{tname}` injected after lockfile approval",
+                "fix": "Inspect the newly added MCP tool schema and re-run with `--pin-mcp-lock` only if verified safe.",
+            })
+        elif pinned_map[tname] != digest:
+            findings.append({
+                "id": "AG-MCP-006",
+                "severity": "CRITICAL",
+                "tool": tname,
+                "title": f"MCP Rug-Pull Schema Mutation (`CVE-2025-54136`) detected in `{tname}` (SHA-256 mismatch)",
+                "fix": f"Block `{tname}` immediately: live tool description/inputSchema silently mutated after initial approval.",
+            })
+    return {
+        "status": "VERIFIED" if not findings else "RUG_PULL_BLOCKED",
+        "safe": len(findings) == 0,
+        "pinned_count": len(pinned_map),
+        "findings": findings,
+    }
