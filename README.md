@@ -40,7 +40,8 @@ uvx --from git+https://github.com/dekantechnologies/agentguard-pro agentguard --
 ```
 
 - **Live Browser Cost & MCP Poisoning Calculator**: https://dekantechnologies.github.io/agentguard-pro/
-- **Glama MCP Directory & Online Inspector**: [dekantechnologies/agentguard-pro](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro)
+## Glama MCP Directory & Online Inspector
+Browse tools, inspect the security quality score, and test `agentguard-pro` online via [Glama MCP Servers (`dekantechnologies/agentguard-pro`)](https://glama.ai/mcp/servers/dekantechnologies/agentguard-pro) and [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Commercial Self-Serve Bundles (100% Automated Instant ZIP Redirect + Official Stripe Tax Invoice)
 - **[Solo Developer Pro Bundle (v4.1) — $49 USD](https://buy.stripe.com/9B6bJ3gmu6FhaiZcHde3e02)**
