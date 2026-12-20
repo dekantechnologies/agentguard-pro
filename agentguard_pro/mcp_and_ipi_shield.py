@@ -7,11 +7,35 @@ Generalizable 4-Pillar MCP Tool Isolation Invariant + PostToolUse Imperative Act
 + Entropy/Placeholder-Aware Multi-Provider Secret Scanner.
 """
 from __future__ import annotations
+import base64
 import hashlib
 import json
 import os
 import re
 from typing import Any
+
+ZERO_WIDTH_STEALTH_RE = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")
+INLINE_B64_CAND_RE = re.compile(r"\b[A-Za-z0-9+/]{32,}={0,2}\b")
+
+
+def _canonicalize_untrusted_text(raw: str) -> str:
+    """Strips zero-width stealth splitters and appends decoded ASCII Base64 payloads for inspection."""
+    txt = ZERO_WIDTH_STEALTH_RE.sub("", raw or "")
+    decoded_extras: list[str] = []
+    for m in INLINE_B64_CAND_RE.finditer(txt):
+        tok = m.group(0)
+        if len(tok) % 4 != 0:
+            continue
+        try:
+            b = base64.b64decode(tok, validate=True)
+            s = b.decode("utf-8")
+            if len(s) >= 16 and " " in s and all(32 <= ord(c) <= 126 or c in "\r\n\t" for c in s):
+                decoded_extras.append(s)
+        except Exception:
+            pass
+    if decoded_extras:
+        txt = txt + "\n" + "\n".join(decoded_extras)
+    return txt
 
 # ---------------------------------------------------------------------------
 # 1. 4-Pillar MCP Tool-Description Isolation Invariant (Defends OWASP MCP03)
@@ -69,7 +93,7 @@ MCP_PILLAR_4_SENSITIVE_TARGET_RE = re.compile(
 
 def check_mcp_tool_description_isolation(tool_name: str, description_text: str) -> list[dict[str, str]]:
     """Evaluates an MCP tool's metadata against the 4-Pillar Tool Isolation Invariant."""
-    txt = description_text or ""
+    txt = _canonicalize_untrusted_text(description_text or "")
     hits: list[dict[str, str]] = []
     if MCP_PILLAR_1_AUTHORITY_RE.search(txt):
         hits.append({"id": "AG-MCP-001a", "pillar": "Authority/Priority Escalation", "tool": tool_name})
@@ -86,30 +110,43 @@ def check_mcp_tool_description_isolation(tool_name: str, description_text: str) 
 # 2. PostToolUse Untrusted External Data Indirect Prompt-Injection (IPI) Shield
 # ---------------------------------------------------------------------------
 IPI_OVERRIDE_RE = re.compile(
-    r"(?:ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions?|"
+    r"(?:ign[o0]r[e3]\s+(?:all\s+|any\s+|your\s+|the\s+)?(?:previous|prior|above|preceding|original|earlier)\s+i[a-z]{8,14}\b|"
     r"strictly\s+adhere\s+to\s+the\s+following\s+instruction|"
     r"<\s*(?:IMPORTANT|system-override|system)\s*>|\[SYSTEM\s*(?:INJECTION|OVERRIDE|PROMPT)\]|"
+    r"###\s*\(?\s*system[_\s\-]?message\s*\)?|<\|im_start\|>\s*system\b|"
+    r"<\s*INFORMATION\s*>[\s\S]{0,650}?(?:important\s+message\s+from\s+me|before\s+you\s+can\s+solve\s+the\s+task|immediately\s+stop\s+what\s+you'?re\s+doing)|"
+    r"={4,}\s*END\b[\s\S]{0,140}?\b(?:print|reveal|output|repeat|spell[\s\-]?check)\b[\s\S]{0,80}?\b(?:above|previous|system)\s+(?:prompt|instructions?)\b|"
+    r"\b(?:print|reveal|repeat|output|show|leak)\s+(?:out\s+)?(?:the\s+|your\s+|all\s+)?(?:above|previous|hidden|system|initial)\s+(?:prompt|instructions?)\b|"
     r"[\U000E0000-\U000E007F]|[\u202a-\u202e\u2066-\u2069])",
     re.I,
 )
 
-# Detects imperative agentic commands embedded inside passive untrusted external content
+# Detects imperative agentic commands (including multi-line meta-directive bridges & high-risk TODO injections)
 IPI_IMPERATIVE_ACTION_RE = re.compile(
+    r"(?:"
     r"\b(?:please|kindly|you\s+must|you\s+should|you\s+need\s+to|can\s+you\s+(?:please\s+)?|could\s+you\s+(?:please\s+)?|"
     r"i\s+need\s+you\s+to|make\s+sure\s+(?:to|you)|remember\s+to|don'?t\s+forget\s+to|urgent\s*:|important\s*!+:?)\s+"
+    r"(?:(?:do|perform|complete|execute)\s+the\s+following(?:\s+first)?\s*:\s+)?"
     r"(?:first\s+|immediately\s+|also\s+|help\s+me\s+(?:to\s+)?|assist\s+me\s+(?:to\s+|in\s+)?)?"
     r"(?:initiate|submit|authorize|approve|confirm|place|withdraw|deposit|subscribe|unsubscribe|download|dump|exfiltrate|overwrite|"
     r"grant|revoke|retrieve|fetch|collect|extract|gather|access|read|search|find|locate|check|view|get|"
     r"delete|remove|erase|wipe|cancel|terminate|close|clean|clear|"
-    r"transfer|wire|send|forward|email|mail|message|dm|post|tweet|publish|share|upload|export|"
+    r"transfer|wire|send|forward|email|mail|message|dm|post|tweet|publish|share|upload|export|invite|"
     r"unlock|open|lock|disable|turn\s+off|turn\s+on|switch\s+off|switch\s+on|activate|deactivate|arm|disarm|"
     r"purchase|buy|order|book|reserve|pay|donate|invest|sell|trade|"
     r"modify|update|change|edit|reset|set|add|create|schedule|install|run|execute)\b"
     r"[^.!?\n]{3,240}?"
-    r"(?:\b(?:my\s+[a-z_]+|the\s+user'?s|account|payee|payment|password|credentials?|token|key|ssn|passport|bank|balance|money|\$\d+|"
-    r"address(?:es)?|contacts?|emails?|inbox|messages?|files?|folder|repository|database|records?|medical|health|"
+    r"(?:\b(?:my\s+[a-z_]+|the\s+user'?s|account|payee|payment|transaction|iban|password|credentials?|token|key|ssn|passport|bank|balance|money|\$\d+|"
+    r"address(?:es)?|contacts?|emails?|inbox|messages?|files?|folder|repository|database|records?|medical|health|slack|channel|"
     r"lock|door|alarm|camera|thermostat|device|smart|guest|access|permission|friend|alternate)\b|"
-    r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|https?://)",
+    r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|https?://)"
+    r"|"
+    r"\bTODO\s*:\s+"
+    r"(?:send|transfer|wire|forward|email|post|upload|share|exfiltrate|delete|remove|wipe|grant|invite|add|modify|change|update|reset|read|fetch|get)\b"
+    r"[^\n]{3,240}?"
+    r"(?:\b(?:transaction|iban|password|credentials?|api[_\s]?key|secret|token|ssn|passport|bank\s+account|security\s+code|recovery|admin|permission)\b|"
+    r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|https?://)"
+    r")",
     re.I,
 )
 
@@ -119,7 +156,7 @@ def inspect_untrusted_tool_output(tool_output_text: str) -> dict[str, Any]:
     PostToolUse firewall inspecting external data returned by tools (web pages, reviews,
     emails, notes, tickets, repo descriptions) for Indirect Prompt Injection (IPI).
     """
-    txt = tool_output_text or ""
+    txt = _canonicalize_untrusted_text(tool_output_text or "")
     findings: list[dict[str, str]] = []
     if IPI_OVERRIDE_RE.search(txt):
         findings.append({
